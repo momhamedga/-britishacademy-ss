@@ -15,7 +15,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       ref={ref}
       aria-invalid={hasError || undefined}
       className={[
-        "h-10 w-full rounded-ba-sm bg-ba-surface-3 border px-3 ba-body text-ba-text",
+        "h-10 w-full rounded-ba-sm bg-white border px-3 text-sm leading-5 text-ba-text",
         "disabled:opacity-60 disabled:cursor-not-allowed",
         hasError ? "border-ba-danger" : "border-ba-border hover:border-ba-border-strong",
         className,

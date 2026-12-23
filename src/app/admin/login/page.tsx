@@ -58,7 +58,10 @@ export default function AdminLogin() {
         animate="visible"
         className="ba-login-card flex flex-col gap-6"
       >
-        <p className="ba-title text-ba-text text-center">British Academy</p>
+        <div className="flex flex-col items-center gap-2">
+          <p className="ba-wordmark text-center uppercase">British Academy</p>
+          <span aria-hidden="true" className="ba-wordmark-rule" />
+        </div>
 
         <section className="bg-white rounded-ba-lg border border-ba-border shadow-ba-md p-6 md:p-8">
           <div className="flex flex-col gap-2 mb-6">
@@ -68,7 +71,7 @@ export default function AdminLogin() {
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="flex flex-col gap-6" noValidate>
+          <form onSubmit={handleLogin} className="flex flex-col gap-6">
             <FormField id="admin-password" label="Password" error={error}>
               <Input
                 id="admin-password"
@@ -84,7 +87,7 @@ export default function AdminLogin() {
             </FormField>
 
             <Button type="submit" variant="primary" size="md" fullWidth loading={isPending}>
-              {isPending ? "Signing in..." : "Sign in"}
+              {isPending ? "Signing in…" : "Sign in"}
             </Button>
           </form>
 

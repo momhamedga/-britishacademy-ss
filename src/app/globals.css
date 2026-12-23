@@ -115,7 +115,6 @@ html[data-scroll-behavior="smooth"] {
 
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
-  --font-admin: var(--font-ba-sans);
 
   /* Admin design system colours */
   --color-ba-navy-900: var(--ba-navy-900);
@@ -178,7 +177,7 @@ html[data-scroll-behavior="smooth"] {
   }
 
   h1, h2, h3 {
-    @apply font-display font-black tracking-tight;
+    @apply font-display font-black tracking-tight italic uppercase;
   }
   
   /* في الـ Portal نخلي العناوين بيضاء تلقائياً */
@@ -287,17 +286,32 @@ html[data-scroll-behavior="smooth"] {
   .ba-nav-active {
     background-color: var(--ba-gold-200);
     color: var(--ba-navy-900);
-    border-left: 3px solid var(--ba-gold-500);
+    box-shadow: inset 3px 0 0 0 var(--ba-gold-500);
   }
 
   .ba-nav-inactive {
     color: color-mix(in oklch, white 72%, transparent);
-    border-left: 3px solid transparent;
   }
 
   .ba-nav-inactive:hover {
     color: white;
     background-color: color-mix(in oklch, white 8%, transparent);
+  }
+
+  .ba-wordmark {
+    font-family: var(--font-ba-sans);
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ba-navy-900);
+    font-style: normal;
+  }
+
+  .ba-wordmark-rule {
+    width: 12px;
+    height: 2px;
+    background-color: var(--ba-gold-500);
   }
 
   .ba-interactive {

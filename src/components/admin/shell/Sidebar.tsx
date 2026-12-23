@@ -115,6 +115,9 @@ export default function Sidebar({
   useEffect(() => {
     if (!mobileOpen) return;
 
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     const drawer = drawerRef.current;
     const focusables = drawer
@@ -149,6 +152,7 @@ export default function Sidebar({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
       previousFocusRef.current?.focus();
     };
   }, [mobileOpen, onCloseMobile]);

@@ -39,9 +39,17 @@ export default function TopBar({ current, onOpenMobile }: TopBarProps) {
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
-        <span className="ba-label text-ba-text truncate">
-          {SECTION_LABELS[current]}
-        </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="md:hidden ba-title text-ba-text whitespace-nowrap">
+            British Academy
+          </span>
+          <span className="md:hidden text-ba-text-faint" aria-hidden="true">
+            /
+          </span>
+          <span className="ba-label text-ba-text truncate">
+            {SECTION_LABELS[current]}
+          </span>
+        </div>
       </div>
 
       <Button
