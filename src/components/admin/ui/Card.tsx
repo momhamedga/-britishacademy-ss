@@ -27,7 +27,7 @@ export default function Card({
         .join(" ")}
     >
       {hasHeader && (
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex flex-col gap-1 min-w-0">
             {title && <h2 className="ba-title text-ba-text">{title}</h2>}
             {description && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft } from "lucide-react";
@@ -58,9 +59,15 @@ export default function AdminLogin() {
         animate="visible"
         className="ba-login-card flex flex-col gap-6"
       >
-        <div className="flex flex-col items-center gap-2">
-          <p className="ba-wordmark text-center uppercase">British Academy</p>
-          <span aria-hidden="true" className="ba-wordmark-rule" />
+        <div className="flex justify-center">
+          <Image
+            src="/logo.webp"
+            alt="British Academy"
+            width={56}
+            height={56}
+            priority
+            className="h-14 w-14 object-contain"
+          />
         </div>
 
         <section className="bg-white rounded-ba-lg border border-ba-border shadow-ba-md p-6 md:p-8">
