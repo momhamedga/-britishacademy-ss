@@ -35,6 +35,7 @@ function reducer(state: TableState, action: TableAction): TableState {
 
 function formatPriceAed(price: number): string {
   const numeric = Number.isFinite(Number(price)) ? Number(price) : 0;
+  if (numeric === 0) return "Free";
   return `AED ${numeric.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
 }
 
@@ -172,32 +173,21 @@ export default function CourseTable({
   return (
     <div className="flex flex-col gap-6">
       {/* Search bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1 max-w-md">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ba-text-muted"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={state.query}
-            onChange={(event) =>
-              dispatch({ type: "SET_SEARCH", payload: event.target.value })
-            }
-            placeholder="Search courses by title or instructor"
-            aria-label="Search courses by title or instructor"
-            className="pl-10"
-          />
-        </div>
-        {state.query ? (
-          <Button
-            variant="ghost"
-            size="md"
-            onClick={() => dispatch({ type: "SET_SEARCH", payload: "" })}
-          >
-            Clear
-          </Button>
-        ) : null}
+      <div className="relative max-w-md">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ba-text-muted"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          value={state.query}
+          onChange={(event) =>
+            dispatch({ type: "SET_SEARCH", payload: event.target.value })
+          }
+          placeholder="Search courses by title or instructor"
+          aria-label="Search courses by title or instructor"
+          className="pl-10"
+        />
       </div>
 
       {/* Empty state: no courses at all */}
@@ -217,7 +207,7 @@ export default function CourseTable({
       ) : filtered.length === 0 ? (
         /* Empty state: search has no match */
         <Card
-          title={`No courses match \u201C${state.query}\u201D.`}
+          title={`No courses match \u201C${state.query}\u201D`}
           action={
             <Button
               variant="ghost"

@@ -250,7 +250,11 @@ export default function CourseDeploymentHub({
     <div className="flex flex-col gap-6 pb-24 md:pb-8">
       <PageHeader
         title={isEditing ? "Edit course" : "New course"}
-        description="Update the course details, files, lessons and description."
+        description={
+          isEditing
+            ? "Update the course details, files, lessons and description."
+            : "Add a new course, its files, lessons and description."
+        }
         action={
           <Button variant="ghost" size="md" onClick={onBack}>
             Back to courses
@@ -664,26 +668,18 @@ function SubmitCourseButton({
 }) {
   const { pending } = useFormStatus();
   const isSaving = pending || isSyncing;
+  const isBusy = isSaving || lessonsStatus === "loading";
   const isDisabled = isSaving || lessonsStatus !== "loaded";
-
-  const label =
-    lessonsStatus === "loading"
-      ? "Loading lessons…"
-      : lessonsStatus === "error"
-        ? "We couldn't load the lessons."
-        : isSaving
-          ? "Saving…"
-          : "Save course";
 
   return (
     <Button
       type="submit"
       variant="primary"
       size="md"
-      loading={isSaving}
+      loading={isBusy}
       disabled={isDisabled}
     >
-      {label}
+      Save course
     </Button>
   );
 }

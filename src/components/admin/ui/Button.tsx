@@ -78,7 +78,7 @@ export default function Button({
       >
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
       </span>
-      <span>{children}</span>
+      <span className="inline-flex items-center gap-2 whitespace-nowrap">{children}</span>
       <span aria-hidden="true" className="h-4 w-4 shrink-0" />
     </button>
   );
