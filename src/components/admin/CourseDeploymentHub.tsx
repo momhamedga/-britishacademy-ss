@@ -27,6 +27,7 @@ interface AdminStudent {
 }
 
 interface Lesson {
+  id?: string;
   title: string;
   description?: string;
   video_url?: string;

@@ -88,15 +88,53 @@ export async function upsertCourse(formData: FormData) {
       targetCourseId = inserted[0].id;
     }
     
-    await sql`DELETE FROM public.lessons WHERE course_id::text = ${targetCourseId}`;
-    
-    if (lessonsList.length > 0) {
-      for (const lesson of lessonsList) {
-        await sql`
-          INSERT INTO public.lessons (course_id, title, description, video_url, duration)
-          VALUES (${targetCourseId}::uuid, ${lesson.title}, ${lesson.description || null}, ${lesson.video_url || null}, ${lesson.duration || '15 mins'})
-        `;
+    // Update existing lessons in place, insert only new ones, and delete only removed ones atomically.
+    const existingLessonRows = (await sql`
+      SELECT id::text as id FROM public.lessons WHERE course_id::text = ${targetCourseId}
+    `) as unknown as { id: string }[];
+    const existingLessonIds = new Set(existingLessonRows.map((row) => row.id));
+    const keptLessonIds = new Set<string>();
+
+    const incomingLessons = Array.isArray(lessonsList) ? lessonsList : [];
+    const lessonQueries = [];
+
+    for (const lesson of incomingLessons) {
+      const lessonId = typeof lesson.id === 'string' && lesson.id.trim() ? lesson.id.trim() : null;
+      if (lessonId && existingLessonIds.has(lessonId)) {
+        keptLessonIds.add(lessonId);
+        lessonQueries.push(
+          sql`
+            UPDATE public.lessons
+            SET title = ${lesson.title},
+                description = ${lesson.description || null},
+                video_url = ${lesson.video_url || null},
+                duration = ${lesson.duration || '15 mins'}
+            WHERE id::text = ${lessonId} AND course_id::text = ${targetCourseId}
+          `
+        );
+      } else {
+        lessonQueries.push(
+          sql`
+            INSERT INTO public.lessons (course_id, title, description, video_url, duration)
+            VALUES (${targetCourseId}::uuid, ${lesson.title}, ${lesson.description || null}, ${lesson.video_url || null}, ${lesson.duration || '15 mins'})
+          `
+        );
       }
+    }
+
+    for (const existingId of existingLessonIds) {
+      if (!keptLessonIds.has(existingId)) {
+        lessonQueries.push(
+          sql`
+            DELETE FROM public.lessons
+            WHERE id::text = ${existingId} AND course_id::text = ${targetCourseId}
+          `
+        );
+      }
+    }
+
+    if (lessonQueries.length > 0) {
+      await sql.transaction(lessonQueries);
     }
     
     revalidatePath('/admin/courses');
@@ -125,7 +163,7 @@ export async function getCourseLessonsForAdmin(courseId: string) {
   if (!(await isAdminAuthorized())) return [];
 
   try {
-    return await sql`SELECT title, description, video_url, duration FROM public.lessons WHERE course_id::text = ${courseId} ORDER BY created_at ASC`;
+    return await sql`SELECT id::text as id, title, description, video_url, duration FROM public.lessons WHERE course_id::text = ${courseId} ORDER BY created_at ASC`;
   } catch { return []; }
 }
 

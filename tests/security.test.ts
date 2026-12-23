@@ -139,7 +139,10 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.equal("success" in res && res.success, true);
     assert.equal(lastProgress, 67);
     assert.equal(certIssued, 0);
-    assert.deepEqual(JSON.parse(currentStatus!), ["l-1", "l-2"]);
+    assert.deepEqual(JSON.parse(currentStatus!), [
+      { id: "l-1", title: "Module 1: Intro" },
+      { id: "l-2", title: "Module 2: Risk" },
+    ]);
 
     // Completing the final real DB lesson now reaches 3/3 = 100% and issues the certificate.
     const finalRes = await executeUpdateLessonProgress("course-1", { lessonKey: "l-3" }, {
@@ -157,6 +160,77 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.equal("success" in finalRes && finalRes.success, true);
     assert.equal(lastProgress, 100);
     assert.equal(certIssued, 1);
+  });
+
+  it("preserves student completions when a course edit replaces lesson IDs", async () => {
+    const originalLessons: LessonRecord[] = [
+      { id: "old-1", title: "Module 1: Intro" },
+      { id: "old-2", title: "Module 2: Risk" },
+    ];
+    let storedStatus: string | null = null;
+    let certIssued = 0;
+
+    // Student completes the first lesson, persisted as { id, title }.
+    await executeUpdateLessonProgress("course-1", { lessonKey: "old-1" }, {
+      getStudentId: async () => "student-1",
+      getEnrollmentStatus: async () => ({ status: storedStatus }),
+      getCourseLessons: async () => originalLessons,
+      saveProgress: async (_s, _c, _p, statusJson) => { storedStatus = statusJson; },
+      issueCertificateIfMissing: async () => { certIssued += 1; },
+    });
+    assert.deepEqual(JSON.parse(storedStatus!), [{ id: "old-1", title: "Module 1: Intro" }]);
+    assert.equal(certIssued, 0);
+
+    // Course is saved and lessons are re-inserted with fresh IDs.
+    const reInsertedLessons: LessonRecord[] = [
+      { id: "new-1", title: "Module 1: Intro" },
+      { id: "new-2", title: "Module 2: Risk" },
+    ];
+
+    // Reading progress still resolves Module 1 via title fallback.
+    const afterEdit = computeServerCourseProgress(reInsertedLessons, storedStatus);
+    assert.deepEqual(afterEdit.completedLessons, ["new-1"]);
+    assert.equal(afterEdit.progress, 50);
+    assert.equal(afterEdit.shouldIssueCertificate, false);
+
+    // Completing Module 2 unlocks the certificate at 2/2 = 100% and re-writes with new IDs.
+    const finalRes = await executeUpdateLessonProgress("course-1", { lessonKey: "new-2" }, {
+      getStudentId: async () => "student-1",
+      getEnrollmentStatus: async () => ({ status: storedStatus }),
+      getCourseLessons: async () => reInsertedLessons,
+      saveProgress: async (_s, _c, _p, statusJson) => { storedStatus = statusJson; },
+      issueCertificateIfMissing: async () => { certIssued += 1; },
+    });
+    assert.equal("success" in finalRes && finalRes.success, true);
+    assert.equal(finalRes.progress, 100);
+    assert.equal(certIssued, 1);
+    assert.deepEqual(JSON.parse(storedStatus!), [
+      { id: "new-1", title: "Module 1: Intro" },
+      { id: "new-2", title: "Module 2: Risk" },
+    ]);
+  });
+
+  it("guards updateLessonProgress wiring to executeUpdateLessonProgress and transactional upsertCourse", () => {
+    const academySrc = readFileSync(resolve("src/actions/academy-actions.ts"), "utf8");
+    const fnStart = academySrc.indexOf("export async function updateLessonProgress(");
+    assert.ok(fnStart > -1, "updateLessonProgress must exist");
+    const fnBody = academySrc.slice(fnStart);
+    assert.ok(
+      fnBody.includes("return await executeUpdateLessonProgress(courseId, action,"),
+      "updateLessonProgress must delegate directly to executeUpdateLessonProgress"
+    );
+    const sigMatch = academySrc.match(/export async function updateLessonProgress\([\s\S]*?\)/);
+    assert.ok(sigMatch);
+    assert.ok(!sigMatch[0].includes("totalLessons"));
+    assert.ok(!sigMatch[0].includes("completedLessonsCount"));
+    assert.ok(!sigMatch[0].includes("completedLessonsTitles"));
+
+    const adminSrc = readFileSync(resolve("src/actions/admin-actions.ts"), "utf8");
+    assert.ok(adminSrc.includes("await sql.transaction(lessonQueries)"), "upsertCourse must use a transaction");
+    assert.ok(
+      !adminSrc.includes("DELETE FROM public.lessons WHERE course_id::text = ${targetCourseId}"),
+      "upsertCourse must not wipe all lessons on save"
+    );
   });
 });
 
@@ -239,6 +313,21 @@ describe("Fix 3: HTML escaping and video embed URL normalization", () => {
     assert.equal(getSafeVideoEmbedUrl("https://youtube.com.evil.com/embed/dQw4w9WgXcQ"), null);
     assert.equal(getSafeVideoEmbedUrl('<iframe src="https://evil.com/embed/123"></iframe>'), null);
     assert.equal(getSafeVideoEmbedUrl("<script>alert(1)</script>"), null);
+  });
+
+  it("extracts the FIRST src attribute when an iframe snippet carries two", () => {
+    assert.equal(
+      getSafeVideoEmbedUrl(
+        '<iframe src="https://www.youtube.com/embed/firstVideo1" data-x="1" src="https://www.youtube.com/embed/secondVid2"></iframe>'
+      ),
+      "https://www.youtube.com/embed/firstVideo1"
+    );
+    assert.equal(
+      getSafeVideoEmbedUrl(
+        '<iframe src="https://evil.com/bad" src="https://www.youtube.com/embed/secondVid2"></iframe>'
+      ),
+      null
+    );
   });
 
   it("StudyDashboardClient no longer uses dangerouslySetInnerHTML", () => {

@@ -23,7 +23,7 @@ const YOUTUBE_EMBED_PATH_RE = /^\/embed\/([A-Za-z0-9_-]{6,32})$/;
 const PLAYER_VIMEO_PATH_RE = /^\/video\/(\d{4,20})$/;
 const VIMEO_PATH_RE = /^\/(\d{4,20})$/;
 const VIMEO_HASH_RE = /^[A-Za-z0-9_-]{4,64}$/;
-const IFRAME_SRC_RE = /<iframe\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
+const IFRAME_SRC_RE = /<iframe\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
 
 function extractCandidateUrl(raw: string): string | null {
   const trimmed = raw.trim();
