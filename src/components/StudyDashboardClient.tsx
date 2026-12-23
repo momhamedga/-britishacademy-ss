@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, Circle, Award, BookOpen, ChevronLeft, Video, FileText, RefreshCw, Trophy } from 'lucide-react';
 import { updateLessonProgress } from '@/actions/academy-actions';
+import { getSafeVideoEmbedUrl } from '@/lib/security';
 import Link from 'next/link';
 import type { Course } from '@/types';
 
@@ -26,32 +27,33 @@ export default function StudyDashboardClient({ course, lessons, initialProgress,
   const [currentLesson, setCurrentLesson] = useState<StudyLesson | null>(lessons[0] || null);
   const [progress, setProgress] = useState(initialProgress || 0);
 
-  const toggleLessonComplete = async (lessonTitle: string) => {
-    if (!lessonTitle) return; 
-    
-    let updatedCompleted;
-    if (completedLessons.includes(lessonTitle)) {
-      updatedCompleted = completedLessons.filter(title => title !== lessonTitle);
-    } else {
-      updatedCompleted = [...completedLessons, lessonTitle];
-    }
-    
-    setCompletedLessons(updatedCompleted);
-    
-    const res = await updateLessonProgress(course.id, lessons.length, updatedCompleted.length, updatedCompleted);
-    if (res.success && res.progress !== undefined) {
-      setProgress(res.progress);
+  const toggleLessonComplete = async (lesson: StudyLesson) => {
+    const lessonKey = lesson.id || lesson.title;
+    if (!lessonKey) return;
+
+    const res = await updateLessonProgress(course.id, { lessonKey });
+    if (res.success) {
+      if (Array.isArray(res.completedLessons)) {
+        setCompletedLessons(res.completedLessons);
+      }
+      if (res.progress !== undefined) {
+        setProgress(res.progress);
+      }
     }
   };
 
   const resetCourseProtocol = async () => {
     if (confirm("Are you sure you want to reset your progress for review?")) {
-      setCompletedLessons([]);
-      setProgress(0);
-      if (lessons.length > 0) setCurrentLesson(lessons[0]);
-      await updateLessonProgress(course.id, lessons.length, 0, []);
+      const res = await updateLessonProgress(course.id, { reset: true });
+      if (res.success) {
+        setCompletedLessons(res.completedLessons ?? []);
+        setProgress(res.progress ?? 0);
+        if (lessons.length > 0) setCurrentLesson(lessons[0]);
+      }
     }
   };
+
+  const safeVideoUrl = getSafeVideoEmbedUrl(currentLesson?.video_url);
 
   return (
     <div className="min-h-screen bg-navy text-white font-sans px-4 pt-28 pb-16 md:px-12 md:pt-36 selection:bg-gold/30">
@@ -138,21 +140,18 @@ export default function StudyDashboardClient({ course, lessons, initialProgress,
             {currentLesson ? (
               <div className="space-y-6">
                 <div className="w-full rounded-[2.5rem] border border-white/5 shadow-2xl relative overflow-hidden flex items-center justify-center bg-black">
-                  {currentLesson.video_url ? (
-                    currentLesson.video_url.includes('<iframe') ? (
-                      <div 
-                        className="w-full h-full [&_iframe]:w-full [&_iframe]:aspect-video"
-                        dangerouslySetInnerHTML={{ __html: currentLesson.video_url }} 
+                  {safeVideoUrl ? (
+                    <div className="aspect-video w-full">
+                      <iframe
+                        src={safeVideoUrl}
+                        title={currentLesson.title}
+                        className="w-full h-full object-cover"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                        allowFullScreen
                       />
-                    ) : (
-                      <div className="aspect-video w-full">
-                        <iframe 
-                          src={currentLesson.video_url} 
-                          className="w-full h-full object-cover"
-                          allowFullScreen
-                        />
-                      </div>
-                    )
+                    </div>
                   ) : (
                     <div className="text-center p-20 w-full">
                       <Video size={48} className="text-white/10 mx-auto mb-4" />
@@ -209,8 +208,8 @@ export default function StudyDashboardClient({ course, lessons, initialProgress,
                     <button
                       type="button"
                       onClick={(e) => {
-                        e.stopPropagation(); 
-                        toggleLessonComplete(lesson.title);
+                        e.stopPropagation();
+                        toggleLessonComplete(lesson);
                       }}
                       className="p-2 text-slate-500 hover:text-gold transition-colors z-10"
                     >

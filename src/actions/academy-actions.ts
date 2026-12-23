@@ -5,6 +5,7 @@ import { Course } from "@/types";
 import { revalidatePath } from "next/cache";
 import { getCurrentStudentId } from "@/lib/session";
 import { unstable_noStore as noStore } from 'next/cache';
+import { computeServerCourseProgress, parseStoredCompletedLessons, type LessonRecord } from "@/lib/progress";
 
 const FALLBACK_IMAGE = "/logo.webp";
 
@@ -88,9 +89,8 @@ export async function checkTransientProgress(courseId: string) {
       WHERE course_id::text = ${courseId} ORDER BY created_at ASC
     `;
 
-    // تحويل الـ status النصي المفصول بفاصلة إلى مصفوفة IDs مجدداً
-    const statusText = data[0].status || "";
-    const completedLessons = statusText ? statusText.split(",") : [];
+    // Parse stored completed lessons safely (supports JSON array and legacy comma-separated format).
+    const completedLessons = parseStoredCompletedLessons(data[0].status as string | null | undefined);
 
     return { 
       isEnrolled: true, 
@@ -165,29 +165,52 @@ export async function verifyCertificateAction(code: string) {
   } catch { return { success: false, message: "System Error" }; }
 }
 
-export async function updateLessonProgress(courseId: string, totalLessons: number, completedLessonsCount: number, completedLessonsTitles: string[] = []) {
+export async function updateLessonProgress(
+  courseId: string,
+  action?: { lessonKey?: string; reset?: boolean }
+) {
   try {
     const studentId = await getCurrentStudentId();
 
     if (!studentId) return { error: "UNAUTHORIZED" };
-    if (totalLessons === 0) return { success: true, progress: 0 };
 
-    // حساب النسبة المئوية الموزونة بالشعرة
-    const calculatedProgress = Math.min(Math.round((completedLessonsCount / totalLessons) * 100), 100);
+    // Verify enrollment and load authoritative stored state from the database.
+    const enrollment = await sql`
+      SELECT status FROM public.student_courses
+      WHERE student_id = ${studentId}::uuid
+        AND course_id::text = ${courseId}
+      LIMIT 1
+    `;
+    if (enrollment.length === 0) return { error: "NOT_ENROLLED" };
 
-    // حقن عناوين الدروس مفصولة بفاصلة في عمود status
-    const statusPayload = completedLessonsTitles.join(",");
+    // Load authoritative lessons for this course; ignore any client-supplied totals or counts.
+    const lessons = (await sql`
+      SELECT id::text as id, title FROM public.lessons
+      WHERE course_id::text = ${courseId}
+      ORDER BY created_at ASC
+    `) as unknown as LessonRecord[];
+
+    const result = computeServerCourseProgress(
+      lessons,
+      enrollment[0].status as string | null | undefined,
+      {
+        toggleLessonKey: action?.lessonKey ?? null,
+        reset: action?.reset === true,
+      }
+    );
+
+    const statusPayload = JSON.stringify(result.completedLessons);
 
     await sql`
       UPDATE student_courses
-      SET progress = ${calculatedProgress},
+      SET progress = ${result.progress},
           status = ${statusPayload}
       WHERE student_id = ${studentId}::uuid
         AND course_id::text = ${courseId}
     `;
 
-    // بروتوكول توليد الشهادة التلقائي عند اكتمال الـ 100%
-    if (calculatedProgress === 100) {
+    // Issue a certificate only when the server's own count equals the server's own total.
+    if (result.shouldIssueCertificate) {
       const existingCert = await sql`SELECT id FROM public.certificates WHERE student_id::text = ${studentId} AND course_id::text = ${courseId} LIMIT 1`;
 
       if (existingCert.length === 0) {
@@ -204,8 +227,12 @@ export async function updateLessonProgress(courseId: string, totalLessons: numbe
 
     revalidatePath('/dashboard/courses');
     revalidatePath('/dashboard/certificates');
-    
-    return { success: true, progress: calculatedProgress };
+
+    return {
+      success: true,
+      progress: result.progress,
+      completedLessons: result.completedLessons,
+    };
   } catch (error) {
     console.error("🔴 updateLessonProgress Failed:", error);
     return { error: "FAILED" };
