@@ -23,18 +23,9 @@ export default async function AdminPage() {
     errorState = true;
   }
 
-  // التعامل مع الخطأ خارج الـ try/catch
-  if (errorState) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-var(--background)">
-        <h1 className="text-red-500 font-black italic uppercase">System_Failure: Uplink Lost</h1>
-      </div>
-    );
-  }
-
   return (
     <AppShell current="courses">
-      <CoursesControlPage initialCourses={courses} />
+      <CoursesControlPage initialCourses={courses} hasError={errorState} />
     </AppShell>
   );
 }

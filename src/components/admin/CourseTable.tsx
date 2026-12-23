@@ -1,15 +1,16 @@
 "use client";
-import { useReducer, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import Image from 'next/image'; // ✅ استخدام Image الخاص بـ Next
-import {
-  Search, Trash2, Zap, Users, Clock, UserCheck,
-  ShieldCheck
-} from 'lucide-react';
-import { deleteCourse } from '@/actions/admin-actions';
-import type { Course } from '@/types';
 
-// 🛡️ تعريف اللوجو كـ Fallback
+import { useEffect, useReducer, useRef, useState } from "react";
+import Image from "next/image";
+import { MoreVertical, Plus, Search, Trash2 } from "lucide-react";
+import { deleteCourse } from "@/actions/admin-actions";
+import type { Course } from "@/types";
+import Badge from "./ui/Badge";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import Input from "./ui/Input";
+
 const ACADEMY_LOGO_FALLBACK = "/logo.webp";
 
 interface TableState {
@@ -18,190 +19,413 @@ interface TableState {
 }
 
 type TableAction =
-  | { type: 'SET_SEARCH'; payload: string }
-  | { type: 'DELETE'; payload: string };
+  | { type: "SET_SEARCH"; payload: string }
+  | { type: "DELETE"; payload: string };
 
-const reducer = (state: TableState, action: TableAction): TableState => {
+function reducer(state: TableState, action: TableAction): TableState {
   switch (action.type) {
-    case 'SET_SEARCH': return { ...state, query: action.payload };
-    case 'DELETE': return { ...state, data: state.data.filter((i) => i.id !== action.payload) };
-    default: return state;
+    case "SET_SEARCH":
+      return { ...state, query: action.payload };
+    case "DELETE":
+      return { ...state, data: state.data.filter((item) => item.id !== action.payload) };
+    default:
+      return state;
   }
-};
+}
 
-export default function CourseTable({ initialCourses, onEdit }: { initialCourses: Course[]; onEdit: (course: Course) => void }) {
-  const [state, dispatch] = useReducer(reducer, { data: initialCourses, query: '' });
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+function formatPriceAed(price: number): string {
+  const numeric = Number.isFinite(Number(price)) ? Number(price) : 0;
+  if (numeric === 0) return "Free";
+  return `AED ${numeric.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
+}
 
-  const filtered = state.data.filter((c) =>
-    c.title.toLowerCase().includes(state.query.toLowerCase()) ||
-    c.instructor_name?.toLowerCase().includes(state.query.toLowerCase())
+function mapDeleteError(code?: string): string {
+  if (code === "UNAUTHORIZED") {
+    return "Your session has expired. Please sign in again.";
+  }
+  if (code === "DELETE_FAILED") {
+    return "Couldn't delete this course. Please try again.";
+  }
+  return "Something went wrong. Please try again.";
+}
+
+function RowActionsMenu({
+  courseTitle,
+  onDeleteRequest,
+}: {
+  courseTitle: string;
+  onDeleteRequest: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={menuRef} className="relative">
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Course actions for ${courseTitle}`}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <MoreVertical className="h-4 w-4" aria-hidden="true" />
+      </Button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-20 mt-1 min-w-44 rounded-ba-sm border border-ba-border bg-white p-1 shadow-ba-md"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onDeleteRequest();
+            }}
+            className="flex h-10 w-full items-center gap-2 rounded-ba-sm px-3 ba-label text-ba-danger hover:bg-ba-surface-2 cursor-pointer"
+          >
+            <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Delete course</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export default function CourseTable({
+  initialCourses,
+  onEdit,
+  onCreate,
+}: {
+  initialCourses: Course[];
+  onEdit: (course: Course) => void;
+  onCreate?: () => void;
+}) {
+  const [state, dispatch] = useReducer(reducer, {
+    data: initialCourses,
+    query: "",
+  });
+  const [pendingDelete, setPendingDelete] = useState<Course | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const normalizedQuery = state.query.trim().toLowerCase();
+  const filtered = state.data.filter(
+    (course) =>
+      course.title.toLowerCase().includes(normalizedQuery) ||
+      course.instructor_name?.toLowerCase().includes(normalizedQuery)
   );
 
-  const confirmDelete = async (id: string) => {
-    const { success } = await deleteCourse(id);
-    if (success) {
-      dispatch({ type: 'DELETE', payload: id });
-      setDeletingId(null);
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+
+    try {
+      const result = await deleteCourse(pendingDelete.id);
+      if (result.success) {
+        dispatch({ type: "DELETE", payload: pendingDelete.id });
+        setPendingDelete(null);
+      } else {
+        console.error("Delete course failed:", result.error);
+        setDeleteError(mapDeleteError(result.error));
+      }
+    } catch (err) {
+      console.error("Delete course error:", err);
+      setDeleteError("Something went wrong. Please try again.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
+  const closeDeleteDialog = () => {
+    if (isDeleting) return;
+    setPendingDelete(null);
+    setDeleteError(null);
+  };
+
   return (
-    <div className="space-y-6 font-sans text-foreground">
-      {/* Search Header - Tactical Interface */}
-      <div className="relative max-w-xl group">
-        <div className="absolute inset-0 bg-gold/5 blur-2xl opacity-0 group-focus-within:opacity-100 transition-opacity duration-700" />
-        <div className="relative flex items-center bg-white/40 backdrop-blur-xl border border-white p-2 rounded-4xl shadow-sm overflow-hidden">
-          <div className="size-12 bg-navy rounded-2xl flex items-center justify-center text-gold shadow-lg shadow-navy/20">
-            <Search size={20} />
-          </div>
-          <input 
-            onChange={(e) => dispatch({ type: 'SET_SEARCH', payload: e.target.value })}
-            placeholder="SCAN_DATABASE_ASSETS..."
-            className="flex-1 bg-transparent p-4 outline-none text-[11px] font-black uppercase tracking-[0.2em] text-navy placeholder:opacity-30"
-          />
-        </div>
+    <div className="flex flex-col gap-6">
+      {/* Search bar */}
+      <div className="relative max-w-md">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ba-text-muted"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          value={state.query}
+          onChange={(event) =>
+            dispatch({ type: "SET_SEARCH", payload: event.target.value })
+          }
+          placeholder="Search courses by title or instructor"
+          aria-label="Search courses by title or instructor"
+          className="pl-10"
+        />
       </div>
 
-      {/* Desktop View */}
-      <div className="hidden md:block overflow-visible">
-        <table className="w-full border-separate border-spacing-y-4">
-          <tbody className="w-full">
-            <AnimatePresence mode="popLayout">
-              {filtered.map((course) => (
-                <motion.tr 
-                  layout key={course.id} 
-                  initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, x: -20 }}
-                  className="group relative"
-                >
-                  <td className="p-6 bg-white/60 backdrop-blur-md rounded-l-[2.5rem] border-y border-l border-white shadow-sm">
-                    <div className="flex items-center gap-6">
-                      {/* ✅ تعديل المعاينة الذكية */}
-                      <div className="relative shrink-0 size-20 rounded-3xl overflow-hidden shadow-2xl border-2 border-white group-hover:scale-105 transition-transform duration-500 bg-background">
-                        <Image 
-                           src={course.image_url || ACADEMY_LOGO_FALLBACK} 
-                           alt={course.title}
-                           fill
-                           sizes="80px"
-                           className={`object-cover ${(!course.image_url || course.image_url === ACADEMY_LOGO_FALLBACK) ? 'p-4 grayscale opacity-20' : ''}`}
-                        />
-                        {course.is_sia_accredited && (
-                          <div className="absolute top-1 right-1 z-10 size-6 bg-gold text-navy rounded-lg flex items-center justify-center shadow-xl border border-white">
-                            <ShieldCheck size={12} strokeWidth={3} />
-                          </div>
-                        )}
-                      </div>
-                      
-                      <div className="space-y-2">
-                        <h4 className="text-[16px] font-black uppercase italic text-navy tracking-tighter leading-none">{course.title}</h4>
-                        <div className="flex items-center gap-3">
-                           <span className="text-[8px] font-black bg-navy text-white px-3 py-1 rounded-full uppercase tracking-widest italic">
-                             {course.category}
-                           </span>
-                           <span className="text-[10px] font-bold opacity-30 uppercase tracking-widest flex items-center gap-1 text-navy">
-                             <UserCheck size={12} className="text-gold"/> {course.instructor_name || 'Ghost_Instructor'}
-                           </span>
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  
-                  <td className="p-6 bg-white/60 border-y border-white">
-                    <div className="flex gap-10 items-center">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-[8px] font-black opacity-20 uppercase tracking-[0.2em] text-navy">Cadets</span>
-                        <span className="flex items-center gap-2 text-[13px] font-black text-navy"><Users size={16} className="opacity-20"/> {course.enrollment_count || 0}</span>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <span className="text-[8px] font-black opacity-20 uppercase tracking-[0.2em] text-navy">Duration</span>
-                        <span className="flex items-center gap-2 text-[13px] font-black text-navy"><Clock size={16} className="opacity-20"/> {course.duration}</span>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="p-6 bg-white/60 rounded-r-[2.5rem] border-y border-r border-white text-right shadow-sm overflow-hidden">
-                    <div className="flex justify-end gap-3 relative h-14 items-center">
-                      <AnimatePresence mode="wait">
-                        {deletingId === course.id ? (
-                          <motion.div 
-                            key="confirm" initial={{ x: 50, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 50, opacity: 0 }}
-                            className="flex items-center gap-2 bg-error/10 p-1 rounded-2xl border border-error/20"
-                          >
-                            <button onClick={() => setDeletingId(null)} className="px-4 py-2 text-[10px] font-black text-gray-400 uppercase">Abort</button>
-                            <button onClick={() => confirmDelete(course.id)} className="px-6 py-2 bg-error text-white rounded-xl text-[10px] font-black uppercase shadow-lg shadow-error/20">Wipe_Data</button>
-                          </motion.div>
-                        ) : (
-                          <motion.div key="actions" className="flex gap-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                            <button 
-                              onClick={() => onEdit(course)} 
-                              className="size-14 bg-navy text-gold rounded-2xl flex items-center justify-center hover:shadow-[0_10px_30px_rgba(var(--academy-navy),0.3)] hover:-translate-y-1 transition-all"
-                            >
-                              <Zap size={20} fill="currentColor" />
-                            </button>
-                            <button 
-                              onClick={() => setDeletingId(course.id)} 
-                              className="size-14 bg-error/5 text-error rounded-2xl flex items-center justify-center hover:bg-error hover:text-white transition-all"
-                            >
-                              <Trash2 size={20} />
-                            </button>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  </td>
-                </motion.tr>
-              ))}
-            </AnimatePresence>
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile View */}
-      <div className="grid grid-cols-1 gap-4 md:hidden pb-20">
-        <AnimatePresence mode="popLayout">
-          {filtered.map((course) => (
-            <motion.div 
-              layout key={course.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-              className="bg-white/70 backdrop-blur-2xl p-6 rounded-[2.5rem] border border-white shadow-xl space-y-6"
+      {/* Empty state: no courses at all */}
+      {state.data.length === 0 ? (
+        <Card
+          title="No courses yet"
+          description="Add your first course to get started."
+          action={
+            onCreate ? (
+              <Button variant="primary" size="md" onClick={onCreate}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>New course</span>
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : filtered.length === 0 ? (
+        /* Empty state: search has no match */
+        <Card
+          title={`No courses match \u201C${state.query}\u201D`}
+          action={
+            <Button
+              variant="ghost"
+              size="md"
+              onClick={() => dispatch({ type: "SET_SEARCH", payload: "" })}
             >
-              <div className="flex items-center gap-5">
-                <div className="relative size-20 rounded-3xl overflow-hidden shadow-xl border-2 border-white bg-background">
-                    <Image 
-                       src={course.image_url || ACADEMY_LOGO_FALLBACK} 
-                       alt={course.title} 
-                       fill
-                       className="object-cover"
-                    />
-                </div>
-                <div className="flex-1">
-                  <h4 className="text-sm font-black uppercase italic leading-tight text-navy">{course.title}</h4>
-                  <p className="text-[10px] font-black text-gold uppercase tracking-[0.2em] mt-1">{course.instructor_name}</p>
-                </div>
-              </div>
+              Clear search
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {/* Desktop table (768px and above) */}
+          <div className="hidden md:block rounded-ba-md border border-ba-border bg-white shadow-ba-sm overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-ba-surface-2 sticky top-0 z-10">
+                <tr className="border-b border-ba-border">
+                  <th scope="col" className="ba-label text-ba-text-muted px-4 py-3">
+                    Course
+                  </th>
+                  <th scope="col" className="ba-label text-ba-text-muted px-4 py-3">
+                    Students
+                  </th>
+                  <th scope="col" className="ba-label text-ba-text-muted px-4 py-3">
+                    Duration
+                  </th>
+                  <th scope="col" className="ba-label text-ba-text-muted px-4 py-3">
+                    Level
+                  </th>
+                  <th scope="col" className="ba-label text-ba-text-muted px-4 py-3">
+                    Price
+                  </th>
+                  <th scope="col" className="ba-label text-ba-text-muted px-4 py-3 text-right">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((course) => {
+                  const isFallback =
+                    !course.image_url || course.image_url === ACADEMY_LOGO_FALLBACK;
+                  return (
+                    <tr
+                      key={course.id}
+                      className="h-12 border-b border-ba-border last:border-b-0 hover:bg-ba-surface-2"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-ba-sm border border-ba-border bg-ba-surface-2">
+                            <Image
+                              src={course.image_url || ACADEMY_LOGO_FALLBACK}
+                              alt={course.title}
+                              fill
+                              sizes="48px"
+                              className={
+                                isFallback
+                                  ? "object-contain p-2 opacity-60"
+                                  : "object-cover"
+                              }
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="ba-title text-ba-text truncate">
+                                {course.title}
+                              </span>
+                              {course.is_sia_accredited ? (
+                                <Badge variant="gold">SIA accredited</Badge>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="neutral">{course.category}</Badge>
+                              <span className="ba-body text-ba-text-muted truncate">
+                                {course.instructor_name || "No instructor assigned"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 ba-body ba-tabular text-ba-text">
+                        {course.enrollment_count || 0}
+                      </td>
+                      <td className="px-4 py-3 ba-body text-ba-text whitespace-nowrap">
+                        {course.duration}
+                      </td>
+                      <td className="px-4 py-3 ba-body text-ba-text whitespace-nowrap">
+                        {course.level}
+                      </td>
+                      <td className="px-4 py-3 ba-body ba-tabular text-ba-text whitespace-nowrap">
+                        {formatPriceAed(course.price)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => onEdit(course)}
+                          >
+                            Edit
+                          </Button>
+                          <RowActionsMenu
+                            courseTitle={course.title}
+                            onDeleteRequest={() => {
+                              setDeleteError(null);
+                              setPendingDelete(course);
+                            }}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-              <div className="flex justify-between items-center p-4 bg-background rounded-3xl border border-black/5">
-                <div className="flex gap-6">
-                  <div className="flex flex-col">
-                    <span className="text-[7px] font-black opacity-20 uppercase tracking-widest text-navy">Units</span>
-                    <span className="text-xs font-black text-navy">{course.enrollment_count || 0}</span>
+          {/* Mobile cards (below 768px) */}
+          <div className="flex flex-col gap-4 md:hidden">
+            {filtered.map((course) => {
+              const isFallback =
+                !course.image_url || course.image_url === ACADEMY_LOGO_FALLBACK;
+              return (
+                <section
+                  key={course.id}
+                  className="rounded-ba-md border border-ba-border bg-white p-4 shadow-ba-sm flex flex-col gap-4"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-ba-sm border border-ba-border bg-ba-surface-2">
+                      <Image
+                        src={course.image_url || ACADEMY_LOGO_FALLBACK}
+                        alt={course.title}
+                        fill
+                        sizes="48px"
+                        className={
+                          isFallback
+                            ? "object-contain p-2 opacity-60"
+                            : "object-cover"
+                        }
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="ba-title text-ba-text">{course.title}</h3>
+                        {course.is_sia_accredited ? (
+                          <Badge variant="gold">SIA accredited</Badge>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="neutral">{course.category}</Badge>
+                        <span className="ba-body text-ba-text-muted">
+                          {course.instructor_name || "No instructor assigned"}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex flex-col">
-                    <span className="text-[7px] font-black opacity-20 uppercase tracking-widest text-navy">Period</span>
-                    <span className="text-xs font-black text-navy">{course.duration}</span>
+
+                  <dl className="grid grid-cols-2 gap-3 border-y border-ba-border py-3">
+                    <div>
+                      <dt className="ba-label text-ba-text-muted">Students</dt>
+                      <dd className="ba-body ba-tabular text-ba-text">
+                        {course.enrollment_count || 0}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="ba-label text-ba-text-muted">Duration</dt>
+                      <dd className="ba-body text-ba-text">{course.duration}</dd>
+                    </div>
+                    <div>
+                      <dt className="ba-label text-ba-text-muted">Level</dt>
+                      <dd className="ba-body text-ba-text">{course.level}</dd>
+                    </div>
+                    <div>
+                      <dt className="ba-label text-ba-text-muted">Price</dt>
+                      <dd className="ba-body ba-tabular text-ba-text">
+                        {formatPriceAed(course.price)}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="flex items-center gap-3">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      fullWidth
+                      onClick={() => onEdit(course)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="md"
+                      fullWidth
+                      onClick={() => {
+                        setDeleteError(null);
+                        setPendingDelete(course);
+                      }}
+                    >
+                      Delete course
+                    </Button>
                   </div>
-                </div>
-                
-                <div className="flex gap-2">
-                  <button onClick={() => onEdit(course)} className="size-12 bg-navy text-white rounded-xl flex items-center justify-center shadow-lg active:scale-90 transition-transform"><Zap size={18} fill="currentColor"/></button>
-                  <button onClick={() => setDeletingId(course.id === deletingId ? null : course.id)} className={`size-12 rounded-xl flex items-center justify-center transition-all ${deletingId === course.id ? 'bg-error text-white' : 'bg-error/10 text-error'}`}>
-                    <Trash2 size={18} onClick={() => deletingId === course.id && confirmDelete(course.id)}/>
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+                </section>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={pendingDelete ? `Delete \u201C${pendingDelete.title}\u201D?` : ""}
+        body="This permanently removes the course and its lessons. This cannot be undone."
+        cancelLabel="Cancel"
+        confirmLabel="Delete course"
+        loading={isDeleting}
+        error={deleteError}
+        onCancel={closeDeleteDialog}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

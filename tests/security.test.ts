@@ -462,9 +462,9 @@ describe("Phase 2: Dead-end routes, assets, atomic save, and zod declaration", (
     assert.ok(hubSrc.includes("effectiveLessonsStatus !== 'loaded'"));
     assert.ok(hubSrc.includes("loadedCourseId === courseId"));
     assert.ok(hubSrc.includes("setLessonsStatus('error')"));
-    assert.ok(hubSrc.includes("Loading_Lessons..."));
-    assert.ok(hubSrc.includes("Lessons_Load_Failed"));
-    assert.ok(hubSrc.includes("Retry"));
+    assert.ok(hubSrc.includes("setLessonsRetryTick"));
+    assert.ok(hubSrc.includes('effectiveLessonsStatus === "error"'));
+    assert.ok(hubSrc.includes('lessonsStatus !== "loaded"') && hubSrc.includes("disabled={isDisabled}"));
   });
 
   it("places Instructors inside (public) layout and removes mismatched Dubai coordinates", () => {
