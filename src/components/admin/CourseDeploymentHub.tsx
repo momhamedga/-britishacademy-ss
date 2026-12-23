@@ -1,24 +1,28 @@
 "use client";
-import { useState, useRef, useEffect } from 'react';
-import { useFormStatus } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import Image from 'next/image';
+
+import { useEffect, useState } from "react";
+import { useFormStatus } from "react-dom";
+import { Plus, Trash2 } from "lucide-react";
 import {
-  ChevronLeft, Send, Shield, Sparkles, Plus, Trash,
-  Link as LinkIcon, Upload, User, DollarSign, Clock, Layers, FileText, Video, CreditCard
-} from 'lucide-react';
-import {
-  upsertCourse,
   deleteCourse,
-  getCourseLessonsForAdmin,
   getAllStudentsForAdmin,
-  updateStudentMembershipCard
-} from '@/actions/admin-actions';
-import type { Course } from '@/types';
+  getCourseLessonsForAdmin,
+  updateStudentMembershipCard,
+  upsertCourse,
+} from "@/actions/admin-actions";
+import type { Course } from "@/types";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import FileDrop from "./ui/FileDrop";
+import FormField from "./ui/FormField";
+import Input from "./ui/Input";
+import PageHeader from "./ui/PageHeader";
+import Select from "./ui/Select";
+import Textarea from "./ui/Textarea";
+import Toggle from "./ui/Toggle";
 
 const ACADEMY_LOGO_FALLBACK = "/logo.webp";
-const CERT_FALLBACK_IMAGE = "/logo.webp";
-const CARD_FALLBACK_IMAGE = "/logo.webp"; // الفولباك التكتيكي لصورة البطاقة
 
 interface AdminStudent {
   id: string;
@@ -34,591 +38,652 @@ interface Lesson {
   duration: string;
 }
 
-export default function CourseDeploymentHub({ initialData, onBack }: { initialData?: Partial<Course> | null; onBack: () => void }) {
-  const [assetMode, setAssetMode] = useState<'link' | 'upload'>(initialData?.image_url && !initialData.image_url.includes('blob') ? 'link' : 'upload');
-  const [preview, setPreview] = useState(initialData?.image_url || ACADEMY_LOGO_FALLBACK);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+function mapActionError(code?: string): string {
+  if (code === "UNAUTHORIZED") {
+    return "Your session has expired. Please sign in again.";
+  }
+  if (code === "DB_SYNC_FAILED") {
+    return "Couldn't save the course. Please try again.";
+  }
+  if (code === "DELETE_FAILED") {
+    return "Couldn't delete this course. Please try again.";
+  }
+  return "Something went wrong. Please try again.";
+}
 
-  const [certAssetMode, setCertAssetMode] = useState<'link' | 'upload'>(initialData?.certificate_template_url && !initialData.certificate_template_url.includes('blob') ? 'link' : 'upload');
-  const [certPreview, setCertPreview] = useState(initialData?.certificate_template_url || CERT_FALLBACK_IMAGE);
-  const [selectedCertFile, setSelectedCertFile] = useState<File | null>(null);
-  const certFileInputRef = useRef<HTMLInputElement>(null);
-
-  // 💳 أسلحة تكتيكية لإدارة بطاقة العضوية المرتبطة بالطالب
-  const [students, setStudents] = useState<AdminStudent[]>([]);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
-  const [cardAssetMode, setCardAssetMode] = useState<'link' | 'upload'>('upload');
-  const [cardPreview, setCardPreview] = useState(CARD_FALLBACK_IMAGE);
-  const [selectedCardFile, setSelectedCardFile] = useState<File | null>(null);
-  const cardFileInputRef = useRef<HTMLInputElement>(null);
-
+export default function CourseDeploymentHub({
+  initialData,
+  onBack,
+}: {
+  initialData?: Partial<Course> | null;
+  onBack: () => void;
+}) {
   const courseId = initialData?.id ?? null;
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [lessons, setLessons] = useState<Lesson[]>([]);
-  const [lessonsStatus, setLessonsStatus] = useState<'loading' | 'loaded' | 'error'>(
-    courseId ? 'loading' : 'loaded'
+  const isEditing = Boolean(courseId);
+
+  // Course image state
+  const [imageUrl, setImageUrl] = useState(
+    initialData?.image_url && initialData.image_url !== ACADEMY_LOGO_FALLBACK
+      ? initialData.image_url
+      : ""
   );
-  const [loadedCourseId, setLoadedCourseId] = useState<string | null>(courseId ? null : '');
+  const [imagePreview, setImagePreview] = useState(
+    initialData?.image_url || ACADEMY_LOGO_FALLBACK
+  );
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
+  // Certificate template state
+  const [certUrl, setCertUrl] = useState(initialData?.certificate_template_url || "");
+  const [certPreview, setCertPreview] = useState(
+    initialData?.certificate_template_url || ACADEMY_LOGO_FALLBACK
+  );
+  const [selectedCertFile, setSelectedCertFile] = useState<File | null>(null);
+
+  // Membership card state
+  const [students, setStudents] = useState<AdminStudent[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [cardUrl, setCardUrl] = useState("");
+  const [cardPreview, setCardPreview] = useState(ACADEMY_LOGO_FALLBACK);
+  const [selectedCardFile, setSelectedCardFile] = useState<File | null>(null);
+
+  // Lessons state and load guard
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [lessonsStatus, setLessonsStatus] = useState<"loading" | "loaded" | "error">(
+    courseId ? "loading" : "loaded"
+  );
+  const [loadedCourseId, setLoadedCourseId] = useState<string | null>(
+    courseId ? null : ""
+  );
   const [lessonsRetryTick, setLessonsRetryTick] = useState(0);
+
+  // Save & delete UI state
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Guard against reusing a previous course's lessons if initialData changes without remounting.
   const isCurrentCourseLoaded = courseId
-    ? lessonsStatus === 'loaded' && loadedCourseId === courseId
+    ? lessonsStatus === "loaded" && loadedCourseId === courseId
     : true;
   const isCurrentCourseError = courseId
-    ? lessonsStatus === 'error' && loadedCourseId === courseId
+    ? lessonsStatus === "error" && loadedCourseId === courseId
     : false;
-  const effectiveLessonsStatus: 'loading' | 'loaded' | 'error' = !courseId
-    ? 'loaded'
+  const effectiveLessonsStatus: "loading" | "loaded" | "error" = !courseId
+    ? "loaded"
     : isCurrentCourseLoaded
-      ? 'loaded'
+      ? "loaded"
       : isCurrentCourseError
-        ? 'error'
-        : 'loading';
+        ? "error"
+        : "loading";
 
-  // 📡 جلب الداتا والطلاب والدروس عند التهيئة أو تغير معرف الدورة
   useEffect(() => {
     let active = true;
-    async function loadInitialIntel() {
+    async function loadInitialData() {
       if (courseId) {
         setLessons([]);
-        setLessonsStatus('loading');
+        setLessonsStatus("loading");
         setLoadedCourseId(courseId);
         try {
           const res = await getCourseLessonsForAdmin(courseId);
           if (!active) return;
           if (res.success) {
             setLessons(res.data as unknown as Lesson[]);
-            setLessonsStatus('loaded');
+            setLessonsStatus("loaded");
           } else {
-            setLessonsStatus('error');
+            setLessonsStatus("error");
           }
         } catch {
-          if (active) setLessonsStatus('error');
+          if (active) setLessonsStatus("error");
         }
       } else if (active) {
         setLessons([]);
-        setLessonsStatus('loaded');
-        setLoadedCourseId('');
+        setLessonsStatus("loaded");
+        setLoadedCourseId("");
       }
+
       const allStudents = await getAllStudentsForAdmin();
-      if (active && allStudents) setStudents(allStudents as unknown as AdminStudent[]);
+      if (active && allStudents) {
+        setStudents(allStudents as unknown as AdminStudent[]);
+      }
     }
-    loadInitialIntel();
+    loadInitialData();
     return () => {
       active = false;
     };
   }, [courseId, lessonsRetryTick]);
 
   const addLessonRow = () => {
-    setLessons([...lessons, { title: '', description: '', video_url: '', duration: '15 mins' }]);
+    setLessons([
+      ...lessons,
+      { title: "", description: "", video_url: "", duration: "15 mins" },
+    ]);
   };
 
   const removeLessonRow = (index: number) => {
     setLessons(lessons.filter((_, i) => i !== index));
   };
 
-  const handleLessonChange = (index: number, field: keyof Lesson, value: string) => {
+  const handleLessonChange = (
+    index: number,
+    field: keyof Lesson,
+    value: string
+  ) => {
     const updated = [...lessons];
     updated[index] = { ...updated[index], [field]: value };
     setLessons(updated);
   };
 
-  useEffect(() => {
-    if (assetMode === 'link' && preview && preview !== ACADEMY_LOGO_FALLBACK) {
-      const img = new window.Image();
-      img.src = preview;
-      img.onerror = () => setPreview(ACADEMY_LOGO_FALLBACK);
-    }
-  }, [preview, assetMode]);
-
-  useEffect(() => {
-    if (certAssetMode === 'link' && certPreview && certPreview !== CERT_FALLBACK_IMAGE) {
-      const img = new window.Image();
-      img.src = certPreview;
-      img.onerror = () => setCertPreview(CERT_FALLBACK_IMAGE);
-    }
-  }, [certPreview, certAssetMode]);
-
-  // تحديث رابط المعاينة للبطاقة في وضع الـ Link
-  useEffect(() => {
-    if (cardAssetMode === 'link' && cardPreview && cardPreview !== CARD_FALLBACK_IMAGE) {
-      const img = new window.Image();
-      img.src = cardPreview;
-      img.onerror = () => setCardPreview(CARD_FALLBACK_IMAGE);
-    }
-  }, [cardPreview, cardAssetMode]);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file);
-      setPreview(URL.createObjectURL(file));
-    }
-  };
-
-  const handleCertFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedCertFile(file);
-      setCertPreview(URL.createObjectURL(file));
-    }
-  };
-
-  const handleCardFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedCardFile(file);
-      setCardPreview(URL.createObjectURL(file));
-    }
-  };
-
   const handleAction = async (formData: FormData) => {
-    if (effectiveLessonsStatus !== 'loaded') return;
+    if (effectiveLessonsStatus !== "loaded") return;
+    setFormError(null);
     setIsSyncing(true);
-    if(initialData?.id) formData.append('id', initialData.id);
-    
-    if (assetMode === 'upload' && selectedFile) {
-      formData.append('image_file', selectedFile);
-    } else if (assetMode === 'link' && (!formData.get('image_url') || formData.get('image_url') === "")) {
-      formData.set('image_url', ACADEMY_LOGO_FALLBACK);
-    }
 
-    if (certAssetMode === 'upload' && selectedCertFile) {
-      formData.append('certificate_file', selectedCertFile);
-    }
-
-    // 💳 بروتوكول مزامنة بطاقة العضوية للطالب المختار
-    if (selectedStudentId) {
-      const cardData = new FormData();
-      cardData.append('student_id', selectedStudentId);
-      if (cardAssetMode === 'upload' && selectedCardFile) {
-        cardData.append('card_file', selectedCardFile);
-      } else {
-        cardData.append('card_url', formData.get('membership_card_url') as string);
+    try {
+      if (initialData?.id) {
+        formData.append("id", initialData.id);
       }
-      await updateStudentMembershipCard(cardData);
+
+      if (selectedFile) {
+        formData.append("image_file", selectedFile);
+      } else if (!formData.get("image_url") || String(formData.get("image_url")).trim() === "") {
+        formData.set("image_url", ACADEMY_LOGO_FALLBACK);
+      }
+
+      if (selectedCertFile) {
+        formData.append("certificate_file", selectedCertFile);
+      }
+
+      if (selectedStudentId) {
+        const cardData = new FormData();
+        cardData.append("student_id", selectedStudentId);
+        if (selectedCardFile) {
+          cardData.append("card_file", selectedCardFile);
+        } else {
+          cardData.append("card_url", String(formData.get("membership_card_url") || ""));
+        }
+        await updateStudentMembershipCard(cardData);
+      }
+
+      formData.set("is_sia", formData.get("is_sia") === "on" ? "true" : "false");
+      formData.append("lessons_json", JSON.stringify(lessons));
+
+      const result = await upsertCourse(formData);
+      if (result.success) {
+        onBack();
+      } else {
+        console.error("Course save failed:", result.error);
+        setFormError(mapActionError(result.error));
+      }
+    } catch (err) {
+      console.error("Course save error:", err);
+      setFormError("Something went wrong. Please try again.");
+    } finally {
+      setIsSyncing(false);
     }
+  };
 
-    formData.set('is_sia', formData.get('is_sia') === 'on' ? 'true' : 'false');
-    formData.append('lessons_json', JSON.stringify(lessons));
+  const handleConfirmDelete = async () => {
+    if (!initialData?.id) return;
+    setIsDeleting(true);
+    setDeleteError(null);
 
-    const result = await upsertCourse(formData);
-    if (result.success) onBack();
-    else alert("DEPLOYMENT_FAILED");
+    try {
+      const result = await deleteCourse(initialData.id);
+      if (result.success) {
+        setDeleteDialogOpen(false);
+        onBack();
+      } else {
+        console.error("Course delete failed:", result.error);
+        setDeleteError(mapActionError(result.error));
+      }
+    } catch (err) {
+      console.error("Course delete error:", err);
+      setDeleteError("Something went wrong. Please try again.");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
-    <div className="max-w-7xl mx-auto pb-40 md:pb-10 animate-in fade-in slide-in-from-bottom-4 duration-700 font-sans text-foreground">
-      
-      {/* Navigation Header */}
-      <nav className="flex items-center justify-between mb-8 bg-white/40 backdrop-blur-2xl p-4 md:p-6 rounded-[2.5rem] border border-white shadow-sm">
-        <button 
-          type="button"
-          onClick={onBack} 
-          className="flex items-center gap-2 group px-6 py-3 bg-navy rounded-xl text-white hover:bg-gold hover:text-navy transition-all shadow-lg active:scale-95"
-        >
-          <ChevronLeft size={18}/>
-          <span className="text-[11px] font-black uppercase tracking-tighter">Abort_Mission</span>
-        </button>
-      </nav>
+    <div className="flex flex-col gap-6 pb-24 md:pb-8">
+      <PageHeader
+        title={isEditing ? "Edit course" : "New course"}
+        description="Update the course details, files, lessons and description."
+        action={
+          <Button variant="ghost" size="md" onClick={onBack}>
+            Back to courses
+          </Button>
+        }
+      />
 
-      <form action={handleAction} className="grid grid-cols-1 lg:grid-cols-12 gap-6 md:gap-10">
-        
-        {/* Left Column (Asset Control Panels) */}
-        <div className="lg:col-span-4 space-y-6">
-          
-          {/* Panel 1: Course Cover */}
-          <div className="bg-white p-6 md:p-8 rounded-[2.5rem] shadow-xl border border-white relative overflow-hidden">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-[10px] font-black uppercase opacity-40 tracking-widest text-navy">Course_Cover</h3>
-                <div className="flex bg-background p-1 rounded-xl">
-                   <button type="button" onClick={() => setAssetMode('link')} className={`p-2.5 rounded-lg transition-all ${assetMode === 'link' ? 'bg-white shadow-md text-navy' : 'text-gray-400 opacity-50'}`}><LinkIcon size={14}/></button>
-                   <button type="button" onClick={() => setAssetMode('upload')} className={`p-2.5 rounded-lg transition-all ${assetMode === 'upload' ? 'bg-white shadow-md text-navy' : 'text-gray-400 opacity-50'}`}><Upload size={14}/></button>
-                </div>
-              </div>
+      <form action={handleAction} className="flex flex-col gap-6">
+        {/* 1. Course details */}
+        <Card title="Course details">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <FormField id="course-title" label="Course title">
+              <Input
+                id="course-title"
+                name="title"
+                defaultValue={initialData?.title}
+                placeholder="e.g. CCTV Surveillance"
+                required
+              />
+            </FormField>
 
-              <div className="aspect-square bg-background rounded-4xl mb-6 overflow-hidden border-2 border-dashed border-black/5 flex items-center justify-center relative group/preview">
-                <Image 
-                  src={preview} 
-                  alt="Course Preview"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className={`transition-all duration-700 object-cover ${preview === ACADEMY_LOGO_FALLBACK ? 'scale-50 opacity-20 grayscale' : 'group-hover/preview:scale-105'}`}
-                  onError={() => setPreview(ACADEMY_LOGO_FALLBACK)}
-                  unoptimized={assetMode === 'upload'}
-                />
-                {assetMode === 'upload' && (
-                  <div onClick={() => fileInputRef.current?.click()} className="absolute inset-0 bg-black/60 opacity-0 group-hover/preview:opacity-100 flex flex-col items-center justify-center transition-all cursor-pointer backdrop-blur-md z-10">
-                    <Upload className="text-gold mb-2" size={24} />
-                    <p className="text-white text-[10px] font-black uppercase tracking-[0.2em]">Inject_Cover</p>
-                  </div>
-                )}
-              </div>
+            <FormField
+              id="course-slug"
+              label="URL slug"
+              hint="Used in the course page address."
+            >
+              <Input
+                id="course-slug"
+                name="slug"
+                defaultValue={initialData?.slug}
+                placeholder="e.g. cctv-surveillance"
+                required
+              />
+            </FormField>
 
-              <AnimatePresence mode="wait">
-                {assetMode === 'link' ? (
-                  <motion.div key="link" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                    <input name="image_url" defaultValue={initialData?.image_url !== ACADEMY_LOGO_FALLBACK ? initialData?.image_url : ''} onChange={(e) => setPreview(e.target.value || ACADEMY_LOGO_FALLBACK)} placeholder="HTTPS://IMAGE_LINK..." className="w-full p-5 bg-background rounded-2xl outline-none font-bold text-[11px] border-2 border-transparent focus:border-gold/20 transition-all uppercase text-navy" />
-                  </motion.div>
-                ) : (
-                  <motion.div key="upload" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                    <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="image/*" />
-                    <div className="py-4 px-2 bg-background rounded-2xl border border-black/5 text-center">
-                      <span className="text-[9px] font-black text-gold uppercase truncate block px-2">{selectedFile ? `READY: ${selectedFile.name}` : "Awaiting_Cover_Asset"}</span>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-          </div>
+            <FormField id="course-instructor" label="Instructor">
+              <Input
+                id="course-instructor"
+                name="instructor_name"
+                defaultValue={initialData?.instructor_name}
+                placeholder="e.g. Hussein Alharithi"
+              />
+            </FormField>
 
-          {/* 💳 Panel 2: Deploy Membership Card Vector */}
-          <div className="bg-white p-6 md:p-8 rounded-[2.5rem] shadow-xl border border-white relative overflow-hidden border-t-4 border-t-gold">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-2">
-                  <CreditCard size={15} className="text-gold"/>
-                  <h3 className="text-[10px] font-black uppercase opacity-60 tracking-widest text-navy">Membership_Badge</h3>
-                </div>
-                <div className="flex bg-background p-1 rounded-xl">
-                   <button type="button" onClick={() => setCardAssetMode('link')} className={`p-2.5 rounded-lg transition-all ${cardAssetMode === 'link' ? 'bg-white shadow-md text-navy' : 'text-gray-400 opacity-50'}`}><LinkIcon size={14}/></button>
-                   <button type="button" onClick={() => setCardAssetMode('upload')} className={`p-2.5 rounded-lg transition-all ${cardAssetMode === 'upload' ? 'bg-white shadow-md text-navy' : 'text-gray-400 opacity-50'}`}><Upload size={14}/></button>
-                </div>
-              </div>
-
-              {/* السليكتور المربوط بجدول الـ students */}
-              <div className="space-y-2 mb-5">
-                <label className="text-[9px] font-black opacity-30 uppercase tracking-widest ml-1 text-navy">Assign Personnel (ربط الكارت بالطالب)</label>
-                <select 
-                  value={selectedStudentId}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="w-full p-5 bg-background rounded-2xl font-black text-[11px] outline-none appearance-none cursor-pointer text-navy border-2 border-transparent focus:border-gold/30 transition-all uppercase"
-                >
-                  <option value="">-- UNASSIGNED TARGET --</option>
-                  {students.map((st) => (
-                    <option key={st.id} value={st.id}>{st.name} [{st.student_id}]</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="aspect-[1.586/1] bg-background rounded-3xl mb-6 overflow-hidden border-2 border-dashed border-gold/20 flex items-center justify-center relative group/cardPreview">
-                <Image 
-                  src={cardPreview} 
-                  alt="Membership Card Template Preview"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className={`transition-all duration-700 object-cover ${cardPreview === CARD_FALLBACK_IMAGE ? 'scale-50 opacity-20 grayscale' : 'group-hover/cardPreview:scale-105'}`}
-                  onError={() => setCardPreview(CARD_FALLBACK_IMAGE)}
-                  unoptimized={cardAssetMode === 'upload'}
-                />
-                {cardAssetMode === 'upload' && (
-                  <div onClick={() => cardFileInputRef.current?.click()} className="absolute inset-0 bg-navy/80 opacity-0 group-hover/cardPreview:opacity-100 flex flex-col items-center justify-center transition-all cursor-pointer backdrop-blur-md z-10">
-                    <Upload className="text-gold mb-2" size={24} />
-                    <p className="text-white text-[10px] font-black uppercase tracking-[0.2em]">Inject_Card_Asset</p>
-                  </div>
-                )}
-              </div>
-
-              <AnimatePresence mode="wait">
-                {cardAssetMode === 'link' ? (
-                  <motion.div key="cardLink" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                    <input name="membership_card_url" onChange={(e) => setCardPreview(e.target.value || CARD_FALLBACK_IMAGE)} placeholder="HTTPS://MEMBERSHIP_CARD_LINK..." className="w-full p-5 bg-background rounded-2xl outline-none font-bold text-[11px] border-2 border-transparent focus:border-gold/20 transition-all uppercase text-navy" />
-                  </motion.div>
-                ) : (
-                  <motion.div key="cardUpload" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                    <input type="file" ref={cardFileInputRef} onChange={handleCardFileChange} className="hidden" accept="image/*" />
-                    <div className="py-4 px-2 bg-background rounded-2xl border border-black/5 text-center">
-                      <span className="text-[9px] font-black text-gold uppercase truncate block px-2">{selectedCardFile ? `READY: ${selectedCardFile.name}` : "Awaiting_Card_Asset"}</span>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-          </div>
-
-          {/* Panel 3: Linked Certificate */}
-          <div className="bg-white p-6 md:p-8 rounded-[2.5rem] shadow-xl border border-white relative overflow-hidden border-t-4 border-t-gold">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-2">
-                  <FileText size={14} className="text-gold"/>
-                  <h3 className="text-[10px] font-black uppercase opacity-60 tracking-widest text-navy">Linked_Certificate</h3>
-                </div>
-                <div className="flex bg-background p-1 rounded-xl">
-                   <button type="button" onClick={() => setCertAssetMode('link')} className={`p-2.5 rounded-lg transition-all ${certAssetMode === 'link' ? 'bg-white shadow-md text-navy' : 'text-gray-400 opacity-50'}`}><LinkIcon size={14}/></button>
-                   <button type="button" onClick={() => setCertAssetMode('upload')} className={`p-2.5 rounded-lg transition-all ${certAssetMode === 'upload' ? 'bg-white shadow-md text-navy' : 'text-gray-400 opacity-50'}`}><Upload size={14}/></button>
-                </div>
-              </div>
-
-              <div className="aspect-[1.414/1] bg-background rounded-3xl mb-6 overflow-hidden border-2 border-dashed border-gold/20 flex items-center justify-center relative group/certPreview">
-                <Image 
-                  src={certPreview} 
-                  alt="Certificate Template Preview"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className={`transition-all duration-700 object-cover ${certPreview === CERT_FALLBACK_IMAGE ? 'scale-50 opacity-20 grayscale' : 'group-hover/certPreview:scale-105'}`}
-                  onError={() => setCertPreview(CERT_FALLBACK_IMAGE)}
-                  unoptimized={certAssetMode === 'upload'}
-                />
-                {certAssetMode === 'upload' && (
-                  <div onClick={() => certFileInputRef.current?.click()} className="absolute inset-0 bg-navy/80 opacity-0 group-hover/certPreview:opacity-100 flex flex-col items-center justify-center transition-all cursor-pointer backdrop-blur-md z-10">
-                    <Upload className="text-gold mb-2" size={24} />
-                    <p className="text-white text-[10px] font-black uppercase tracking-[0.2em]">Inject_Cert_Template</p>
-                  </div>
-                )}
-              </div>
-
-              <AnimatePresence mode="wait">
-                {certAssetMode === 'link' ? (
-                  <motion.div key="certLink" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                    <input name="certificate_template_url" defaultValue={initialData?.certificate_template_url || ''} onChange={(e) => setCertPreview(e.target.value || CERT_FALLBACK_IMAGE)} placeholder="HTTPS://CERTIFICATE_TEMPLATE_LINK..." className="w-full p-5 bg-background rounded-2xl outline-none font-bold text-[11px] border-2 border-transparent focus:border-gold/20 transition-all uppercase text-navy" />
-                  </motion.div>
-                ) : (
-                  <motion.div key="certUpload" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                    <input type="file" ref={certFileInputRef} onChange={handleCertFileChange} className="hidden" accept="image/*" />
-                    <div className="py-4 px-2 bg-background rounded-2xl border border-black/5 text-center">
-                      <span className="text-[9px] font-black text-gold uppercase truncate block px-2">{selectedCertFile ? `READY: ${selectedCertFile.name}` : "Awaiting_Cert_Template"}</span>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-          </div>
-          
-          <StatusToggle icon={<Shield size={16}/>} label="SIA_Accreditation" name="is_sia" defChecked={initialData?.is_sia_accredited} color="var(--academy-gold)" />
-        </div>
-
-        {/* Right Column (Course Information Parameters) */}
-        <div className="lg:col-span-8 bg-white p-6 md:p-14 rounded-[2.5rem] md:rounded-[4rem] shadow-2xl border border-white space-y-12">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-            <HubInput label="Operation_Identity" name="title" def={initialData?.title} placeholder="CCTV_SURVEILLANCE" />
-            <HubInput label="Unique_Slug" name="slug" def={initialData?.slug} placeholder="cctv-tactical-v1" />
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-             <HubInput label="Tactical_Officer" name="instructor_name" icon={<User size={14}/>} def={initialData?.instructor_name} placeholder="Hussein Alharithi" />
-             <HubSelect label="Department" name="category" icon={<Layers size={14}/>} options={['Security', 'Safety', 'Medical']} def={initialData?.category} />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-             <HubSelect label="Combat_Tier" name="level" options={['Level 2', 'Level 3', 'Expert']} def={initialData?.level} />
-             <HubInput label="Duration" name="duration" icon={<Clock size={14}/>} def={initialData?.duration} placeholder="3 Days" />
-             <HubInput label="Value_AED" name="price" icon={<DollarSign size={14}/>} def={initialData?.price} type="number" placeholder="0" />
-          </div>
-
-          {/* 🛰️ هب إدارة الدروس للأدمن */}
-          <div className="space-y-6 border-t border-black/5 pt-8">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 opacity-40">
-                <Video size={14} className="text-gold"/>
-                <label className="text-[10px] font-black uppercase tracking-[0.3em] text-navy">Course Syllabus (إدارة الدروس)</label>
-              </div>
-              <button 
-                type="button" 
-                onClick={addLessonRow}
-                className="flex items-center gap-2 px-4 py-2 bg-navy text-gold rounded-xl text-[9px] font-black uppercase transition-all hover:opacity-90 active:scale-95 shadow-md"
+            <FormField id="course-category" label="Category">
+              <Select
+                id="course-category"
+                name="category"
+                defaultValue={initialData?.category || "Security"}
               >
-                <Plus size={12}/> Add Lesson Vector
-              </button>
-            </div>
+                <option value="Security">Security</option>
+                <option value="Safety">Safety</option>
+                <option value="Medical">Medical</option>
+              </Select>
+            </FormField>
 
-            <div className="space-y-4 max-h-100 overflow-y-auto pr-2 no-scrollbar">
-              <AnimatePresence mode="popLayout">
-                {lessons.map((lesson, idx) => (
-                  <motion.div 
-                    key={idx}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 10 }}
-                    className="p-5 bg-background rounded-3xl border border-black/5 relative space-y-4 group/row"
-                  >
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <input 
-                        type="text" 
-                        value={lesson.title} 
-                        onChange={(e) => handleLessonChange(idx, 'title', e.target.value)}
-                        placeholder="LESSON_TITLE..." 
-                        className="p-4 bg-white border border-black/5 rounded-xl font-bold text-xs uppercase text-navy outline-none"
-                      />
-                      <input 
-                        type="text" 
-                        value={lesson.video_url || ''} 
-                        onChange={(e) => handleLessonChange(idx, 'video_url', e.target.value)}
-                        placeholder="VIDEO_EMBED_URL (YOUTUBE/VIMEO)..." 
-                        className="p-4 bg-white border border-black/5 rounded-xl font-bold text-xs text-navy outline-none col-span-1 md:col-span-2"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
-                      <input 
-                        type="text" 
-                        value={lesson.duration} 
-                        onChange={(e) => handleLessonChange(idx, 'duration', e.target.value)}
-                        placeholder="DURATION (e.g. 15 mins)..." 
-                        className="p-4 bg-white border border-black/5 rounded-xl font-bold text-xs uppercase text-navy outline-none col-span-1 md:col-span-1"
-                      />
-                      <input 
-                        type="text" 
-                        value={lesson.description || ''} 
-                        onChange={(e) => handleLessonChange(idx, 'description', e.target.value)}
-                        placeholder="SUPPLEMENTAL LESSON INTEL / DESCRIPTION..." 
-                        className="p-4 bg-white border border-black/5 rounded-xl font-bold text-xs text-navy outline-none col-span-1 md:col-span-2"
-                      />
-                      <button 
-                        type="button"
-                        onClick={() => removeLessonRow(idx)}
-                        className="p-4 bg-error/10 text-error rounded-xl flex items-center justify-center hover:bg-error hover:text-white transition-all md:col-span-1"
-                      >
-                        <Trash size={14}/>
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-              {effectiveLessonsStatus === 'error' && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl border border-error/30 bg-error/10 text-error">
-                  <span className="text-[10px] font-black uppercase tracking-wider">
-                    Could not load existing lessons. Saving is disabled to prevent data loss.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setLessonsRetryTick((n) => n + 1)}
-                    className="px-4 py-2 bg-error text-white rounded-xl text-[9px] font-black uppercase tracking-widest shrink-0 hover:opacity-90 transition-opacity"
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
-              {effectiveLessonsStatus === 'loaded' && lessons.length === 0 && (
-                <p className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest py-6 border border-dashed border-black/5 rounded-3xl">No lessons linked. Awaiting vector input assignment.</p>
-              )}
-            </div>
-          </div>
+            <FormField id="course-level" label="Level">
+              <Select
+                id="course-level"
+                name="level"
+                defaultValue={initialData?.level || "Level 2"}
+              >
+                <option value="Level 2">Level 2</option>
+                <option value="Level 3">Level 3</option>
+                <option value="Expert">Expert</option>
+              </Select>
+            </FormField>
 
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 ml-4 opacity-30">
-              <Sparkles size={14} className="text-gold"/>
-              <label className="text-[10px] font-black uppercase tracking-[0.5em] text-navy">Module_Briefing</label>
-            </div>
-            <textarea name="full_content" defaultValue={typeof initialData?.full_content === "string" ? initialData.full_content : ""} placeholder="Inject technical module details..." className="w-full h-80 bg-background rounded-[3rem] p-10 text-[15px] font-medium outline-none focus:bg-white border-2 border-transparent focus:border-gold/20 transition-all resize-none shadow-inner text-navy" />
-          </div>
+            <FormField id="course-duration" label="Duration">
+              <Input
+                id="course-duration"
+                name="duration"
+                defaultValue={initialData?.duration}
+                placeholder="e.g. 3 days"
+              />
+            </FormField>
 
-          <div className="flex gap-6 pt-6">
-            {initialData?.id && (
-              <div className="flex-1">
-                <DeleteActionGate onConfirm={async () => {
-                  const courseId = initialData.id;
-                  if (!courseId) return;
-                  setIsSyncing(true);
-                  await deleteCourse(courseId);
-                  onBack();
-                }} isSyncing={isSyncing} />
+            <FormField
+              id="course-price"
+              label="Price (AED)"
+              hint="Leave 0 if the price is not shown."
+            >
+              <Input
+                id="course-price"
+                name="price"
+                type="number"
+                defaultValue={initialData?.price ?? 0}
+                placeholder="0"
+              />
+            </FormField>
+
+            <div className="flex items-end">
+              <div className="w-full">
+                <Toggle
+                  id="course-is-sia"
+                  name="is_sia"
+                  label="SIA accredited"
+                  defaultChecked={initialData?.is_sia_accredited}
+                />
               </div>
-            )}
-            <div className="flex-2">
-              <SubmitAction isFallback={preview === ACADEMY_LOGO_FALLBACK} lessonsStatus={effectiveLessonsStatus} />
             </div>
+          </div>
+        </Card>
+
+        {/* 2. Images and documents */}
+        <Card title="Images and documents">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <FileDrop
+              id="course-image"
+              label="Course image"
+              urlInputName="image_url"
+              urlValue={imageUrl}
+              previewSrc={imagePreview}
+              selectedFileName={selectedFile?.name ?? null}
+              aspect="square"
+              onUrlChange={(value) => {
+                setImageUrl(value);
+                setSelectedFile(null);
+                setImagePreview(value || ACADEMY_LOGO_FALLBACK);
+              }}
+              onFileSelect={(file) => {
+                setSelectedFile(file);
+                if (file) {
+                  setImagePreview(URL.createObjectURL(file));
+                }
+              }}
+              onRemove={() => {
+                setImageUrl("");
+                setSelectedFile(null);
+                setImagePreview(ACADEMY_LOGO_FALLBACK);
+              }}
+            />
+
+            <FileDrop
+              id="certificate-template"
+              label="Certificate template"
+              urlInputName="certificate_template_url"
+              urlValue={certUrl}
+              previewSrc={certPreview}
+              selectedFileName={selectedCertFile?.name ?? null}
+              aspect="landscape"
+              onUrlChange={(value) => {
+                setCertUrl(value);
+                setSelectedCertFile(null);
+                setCertPreview(value || ACADEMY_LOGO_FALLBACK);
+              }}
+              onFileSelect={(file) => {
+                setSelectedCertFile(file);
+                if (file) {
+                  setCertPreview(URL.createObjectURL(file));
+                }
+              }}
+              onRemove={() => {
+                setCertUrl("");
+                setSelectedCertFile(null);
+                setCertPreview(ACADEMY_LOGO_FALLBACK);
+              }}
+            />
+
+            <div className="flex flex-col gap-4">
+              <FormField id="assign-student" label="Assign to student">
+                <Select
+                  id="assign-student"
+                  value={selectedStudentId}
+                  onChange={(event) => setSelectedStudentId(event.target.value)}
+                >
+                  <option value="">Select a student</option>
+                  {students.map((student) => (
+                    <option key={student.id} value={student.id}>
+                      {student.name} ({student.student_id})
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+
+              <FileDrop
+                id="membership-card"
+                label="Membership card"
+                urlInputName="membership_card_url"
+                urlValue={cardUrl}
+                previewSrc={cardPreview}
+                selectedFileName={selectedCardFile?.name ?? null}
+                aspect="landscape"
+                onUrlChange={(value) => {
+                  setCardUrl(value);
+                  setSelectedCardFile(null);
+                  setCardPreview(value || ACADEMY_LOGO_FALLBACK);
+                }}
+                onFileSelect={(file) => {
+                  setSelectedCardFile(file);
+                  if (file) {
+                    setCardPreview(URL.createObjectURL(file));
+                  }
+                }}
+                onRemove={() => {
+                  setCardUrl("");
+                  setSelectedCardFile(null);
+                  setCardPreview(ACADEMY_LOGO_FALLBACK);
+                }}
+              />
+            </div>
+          </div>
+        </Card>
+
+        {/* 3. Lessons */}
+        <Card
+          title="Lessons"
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={effectiveLessonsStatus !== "loaded"}
+              onClick={addLessonRow}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Add lesson</span>
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            {effectiveLessonsStatus === "loading" ? (
+              <p className="ba-body text-ba-text-muted">Loading lessons…</p>
+            ) : null}
+
+            {effectiveLessonsStatus === "error" ? (
+              <div className="flex flex-col gap-3 rounded-ba-sm border border-ba-danger bg-ba-surface-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p role="alert" className="ba-body text-ba-danger">
+                  We couldn&apos;t load the lessons. Saving is disabled so nothing is lost.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setLessonsRetryTick((count) => count + 1)}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : null}
+
+            {effectiveLessonsStatus === "loaded" && lessons.length === 0 ? (
+              <p className="ba-body text-ba-text-muted rounded-ba-sm border border-ba-border bg-ba-surface-2 p-6 text-center">
+                No lessons yet. Add your first lesson.
+              </p>
+            ) : null}
+
+            {effectiveLessonsStatus === "loaded"
+              ? lessons.map((lesson, idx) => (
+                  <div
+                    key={lesson.id ?? `new-${idx}`}
+                    className="rounded-ba-sm border border-ba-border bg-ba-surface-2 p-4 flex flex-col gap-4"
+                  >
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <FormField id={`lesson-title-${idx}`} label="Lesson title">
+                        <Input
+                          id={`lesson-title-${idx}`}
+                          value={lesson.title}
+                          onChange={(event) =>
+                            handleLessonChange(idx, "title", event.target.value)
+                          }
+                          placeholder="e.g. Introduction"
+                        />
+                      </FormField>
+
+                      <FormField
+                        id={`lesson-video-${idx}`}
+                        label="Video URL"
+                        hint="YouTube or Vimeo link."
+                      >
+                        <Input
+                          id={`lesson-video-${idx}`}
+                          value={lesson.video_url || ""}
+                          onChange={(event) =>
+                            handleLessonChange(idx, "video_url", event.target.value)
+                          }
+                          placeholder="https://www.youtube.com/watch?v=..."
+                        />
+                      </FormField>
+
+                      <FormField id={`lesson-duration-${idx}`} label="Duration">
+                        <Input
+                          id={`lesson-duration-${idx}`}
+                          value={lesson.duration}
+                          onChange={(event) =>
+                            handleLessonChange(idx, "duration", event.target.value)
+                          }
+                          placeholder="e.g. 15 mins"
+                        />
+                      </FormField>
+
+                      <div className="flex items-end gap-3">
+                        <div className="flex-1">
+                          <FormField
+                            id={`lesson-description-${idx}`}
+                            label="Description"
+                          >
+                            <Input
+                              id={`lesson-description-${idx}`}
+                              value={lesson.description || ""}
+                              onChange={(event) =>
+                                handleLessonChange(
+                                  idx,
+                                  "description",
+                                  event.target.value
+                                )
+                              }
+                              placeholder="Optional summary"
+                            />
+                          </FormField>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="md"
+                          aria-label="Remove lesson"
+                          onClick={() => removeLessonRow(idx)}
+                          className="text-ba-danger shrink-0"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              : null}
+          </div>
+        </Card>
+
+        {/* 4. Course description */}
+        <Card title="Course description">
+          <FormField
+            id="course-description"
+            label="Course description"
+            hint="Shown on the course page."
+          >
+            <Textarea
+              id="course-description"
+              name="full_content"
+              defaultValue={
+                typeof initialData?.full_content === "string"
+                  ? initialData.full_content
+                  : ""
+              }
+              placeholder="Describe what this course covers…"
+              rows={6}
+            />
+          </FormField>
+        </Card>
+
+        {/* Inline error above footer */}
+        {formError ? (
+          <p role="alert" className="ba-body text-ba-danger">
+            {formError}
+          </p>
+        ) : null}
+
+        {/* Sticky footer on mobile, static on desktop */}
+        <div className="sticky bottom-0 z-10 -mx-4 border-t border-ba-border bg-white p-4 md:static md:mx-0 md:rounded-ba-md md:border md:shadow-ba-sm md:p-6">
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+              <Button variant="ghost" size="md" onClick={onBack}>
+                Cancel
+              </Button>
+              {isEditing ? (
+                <Button
+                  variant="danger"
+                  size="md"
+                  disabled={isDeleting || isSyncing}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleteDialogOpen(true);
+                  }}
+                >
+                  Delete course
+                </Button>
+              ) : null}
+            </div>
+
+            <SubmitCourseButton
+              lessonsStatus={effectiveLessonsStatus}
+              isSyncing={isSyncing}
+            />
           </div>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        title={initialData?.title ? `Delete \u201C${initialData.title}\u201D?` : "Delete course?"}
+        body="This permanently removes the course and its lessons. This cannot be undone."
+        cancelLabel="Cancel"
+        confirmLabel="Delete course"
+        loading={isDeleting}
+        error={deleteError}
+        onCancel={() => {
+          if (!isDeleting) {
+            setDeleteDialogOpen(false);
+            setDeleteError(null);
+          }
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }
 
-function DeleteActionGate({ onConfirm, isSyncing }: { onConfirm: () => void; isSyncing: boolean }) {
-  const [isDeleting, setIsDeleting] = useState(false);
-  return (
-    <div className="w-full">
-      <AnimatePresence mode="wait">
-        {!isDeleting ? (
-          <motion.button key="init" type="button" onClick={() => setIsDeleting(true)} className="w-full py-7 bg-error/10 text-error rounded-4xl font-black uppercase text-[10px] border border-error/20 hover:bg-error hover:text-white transition-all">Purge_Asset</motion.button>
-        ) : (
-          <motion.div key="confirm" className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setIsDeleting(false)} className="py-7 bg-background rounded-4xl font-black uppercase text-[10px]">Abort</button>
-            <button type="button" onClick={onConfirm} disabled={isSyncing} className="py-7 bg-error text-white rounded-4xl font-black uppercase text-[10px] shadow-lg shadow-error/20">{isSyncing ? "..." : "Confirm"}</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function SubmitAction({ isFallback, lessonsStatus }: { isFallback: boolean; lessonsStatus: 'loading' | 'loaded' | 'error' }) {
+function SubmitCourseButton({
+  lessonsStatus,
+  isSyncing,
+}: {
+  lessonsStatus: "loading" | "loaded" | "error";
+  isSyncing: boolean;
+}) {
   const { pending } = useFormStatus();
-  const isDisabled = pending || lessonsStatus !== 'loaded';
+  const isSaving = pending || isSyncing;
+  const isDisabled = isSaving || lessonsStatus !== "loaded";
+
   const label =
-    lessonsStatus === 'loading'
-      ? "Loading_Lessons..."
-      : lessonsStatus === 'error'
-        ? "Lessons_Load_Failed"
-        : pending
-          ? "Syncing_Protocol..."
-          : isFallback
-            ? "Deploy_With_Identity"
-            : "Execute_Deployment";
+    lessonsStatus === "loading"
+      ? "Loading lessons…"
+      : lessonsStatus === "error"
+        ? "We couldn't load the lessons."
+        : isSaving
+          ? "Saving…"
+          : "Save course";
+
   return (
-    <button disabled={isDisabled} className={`w-full py-7 md:py-8 rounded-4xl md:rounded-[3rem] font-black uppercase tracking-[0.4em] text-xs flex items-center justify-center gap-4 transition-all shadow-xl disabled:opacity-60 disabled:cursor-not-allowed ${isFallback ? 'bg-navy/90 text-gold border border-gold/30' : 'bg-navy text-gold hover:shadow-navy/20'}`}>
+    <Button
+      type="submit"
+      variant="primary"
+      size="md"
+      loading={isSaving}
+      disabled={isDisabled}
+    >
       {label}
-      {!isDisabled && <Send size={18} />}
-    </button>
-  );
-}
-
-interface StatusToggleProps {
-  icon: React.ReactNode;
-  label: string;
-  name: string;
-  defChecked?: boolean;
-  color: string;
-}
-
-function StatusToggle({ icon, label, name, defChecked, color }: StatusToggleProps) {
-  return (
-    <label className="flex items-center justify-between p-8 bg-white rounded-[2.5rem] border border-black/5 cursor-pointer hover:border-gold transition-all group">
-      <div className="flex items-center gap-4">
-        <div style={{ color }} className="p-3 bg-background rounded-xl group-hover:scale-110 transition-transform">{icon}</div>
-        <span className="text-[10px] font-black uppercase opacity-40 tracking-widest">{label}</span>
-      </div>
-      <input type="checkbox" name={name} defaultChecked={defChecked} className="w-12 h-6 accent-navy cursor-pointer" />
-    </label>
-  );
-}
-
-interface HubInputProps {
-  label: string;
-  name: string;
-  def?: string | number;
-  type?: string;
-  placeholder?: string;
-  icon?: React.ReactNode;
-}
-
-function HubInput({ label, name, def, type = "text", placeholder, icon }: HubInputProps) {
-  return (
-    <div className="space-y-3">
-      <label className="text-[10px] font-black opacity-30 uppercase tracking-widest ml-5 text-navy">{label}</label>
-      <div className="relative flex items-center">
-        {icon && <div className="absolute left-7 opacity-20 transition-all text-gold">{icon}</div>}
-        <input name={name} defaultValue={def} type={type} placeholder={placeholder} className={`w-full p-7 bg-background rounded-[2.5rem] font-black text-sm outline-none border-2 border-transparent focus:border-gold/30 transition-all text-navy ${icon ? 'pl-16' : ''}`} />
-      </div>
-    </div>
-  );
-}
-
-interface HubSelectProps {
-  label: string;
-  name: string;
-  options: string[];
-  def?: string;
-  icon?: React.ReactNode;
-}
-
-function HubSelect({ label, name, options, def, icon }: HubSelectProps) {
-  return (
-    <div className="space-y-3">
-      <label className="text-[10px] font-black opacity-30 uppercase tracking-widest ml-5 text-navy">{label}</label>
-      <div className="relative flex items-center">
-        {icon && <div className="absolute left-7 opacity-20 text-gold">{icon}</div>}
-        <select name={name} defaultValue={def} className="w-full p-7 bg-background rounded-[2.5rem] font-black text-xs outline-none appearance-none cursor-pointer pl-16 uppercase text-navy border-2 border-transparent focus:border-gold/30 transition-all">
-          {options.map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>
-      </div>
-    </div>
+    </Button>
   );
 }
