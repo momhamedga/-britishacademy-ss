@@ -494,3 +494,92 @@ describe("Phase 2: Dead-end routes, assets, atomic save, and zod declaration", (
     assert.equal(pkg.dependencies?.zod, "4.3.6");
   });
 });
+
+function parseWebpDimensions(buf: Buffer): { width: number; height: number } {
+  assert.equal(buf.subarray(0, 4).toString("ascii"), "RIFF", "must be RIFF container");
+  assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP", "must be WEBP format");
+
+  const chunkType = buf.subarray(12, 16).toString("ascii");
+  if (chunkType === "VP8X") {
+    const width = 1 + buf.readUIntLE(24, 3);
+    const height = 1 + buf.readUIntLE(27, 3);
+    return { width, height };
+  }
+  if (chunkType === "VP8 ") {
+    // Lossy VP8 bitstream header starts at byte 20; frame tag is 3 bytes, start code 3 bytes.
+    const width = buf.readUInt16LE(26) & 0x3fff;
+    const height = buf.readUInt16LE(28) & 0x3fff;
+    return { width, height };
+  }
+  if (chunkType === "VP8L") {
+    // Lossless VP8L signature byte at 20 (0x2f), followed by 32-bit packed dimensions.
+    const bits = buf.readUInt32LE(21);
+    const width = (bits & 0x3fff) + 1;
+    const height = ((bits >> 14) & 0x3fff) + 1;
+    return { width, height };
+  }
+
+  throw new Error(`Unsupported WebP chunk type: ${chunkType}`);
+}
+
+describe("Phase 3: Production admin login, health, error boundaries, and hero image limits", () => {
+  it("allows britishacademy-ss.online origins for Server Actions in next.config.ts", () => {
+    const configSrc = readFileSync(resolve("next.config.ts"), "utf8");
+    const allowedStart = configSrc.indexOf("allowedOrigins");
+    assert.ok(allowedStart > -1, "allowedOrigins must exist");
+    const allowedEnd = configSrc.indexOf("]", allowedStart);
+    const block = configSrc.slice(allowedStart, allowedEnd);
+    assert.ok(block.includes("britishacademy-ss.online"));
+    assert.ok(block.includes("www.britishacademy-ss.online"));
+  });
+
+  it("caps all three hero WebP images at <= 2400px and < 1.2 MB", () => {
+    const maxBytes = 1.2 * 1024 * 1024;
+    const heroFiles = [
+      "public/hero-digital-overlay-technology.webp",
+      "public/hero-double-exposure-methodology.webp",
+      "public/hero-global-network.webp",
+    ];
+
+    for (const relPath of heroFiles) {
+      const buf = readFileSync(resolve(relPath));
+      assert.ok(buf.length < maxBytes, `${relPath} exceeds 1.2 MB (${buf.length} bytes)`);
+      const { width, height } = parseWebpDimensions(buf);
+      assert.ok(width > 0 && width <= 2400, `${relPath} width ${width} out of range`);
+      assert.ok(height > 0 && height <= 2400, `${relPath} height ${height} out of range`);
+    }
+  });
+
+  it("includes admin/global error boundaries, health route, and required env checker", () => {
+    assert.ok(existsSync(resolve("src/app/admin/error.tsx")));
+    assert.ok(existsSync(resolve("src/app/global-error.tsx")));
+    assert.ok(existsSync(resolve("src/app/api/health/route.ts")));
+
+    const envSrc = readFileSync(resolve("src/lib/env.ts"), "utf8");
+    for (const key of ["DATABASE_URL", "SESSION_SECRET", "ADMIN_SECRET", "RESEND_API_KEY"]) {
+      assert.ok(envSrc.includes(key), `env.ts must name ${key}`);
+    }
+  });
+
+  it("wraps verifyAdminUplink in try/catch and navigates via window.location.assign", () => {
+    const loginSrc = readFileSync(resolve("src/app/admin/login/page.tsx"), "utf8");
+    assert.ok(loginSrc.includes("try {") && loginSrc.includes("verifyAdminUplink(pass)"));
+    assert.ok(loginSrc.includes("catch"));
+    assert.ok(loginSrc.includes("window.location.assign('/admin/courses')"));
+  });
+
+  it("constructs Resend only inside function bodies in portal-auth.ts, never at module scope", () => {
+    const authSrc = readFileSync(resolve("src/actions/portal-auth.ts"), "utf8");
+    const firstExportFn = authSrc.indexOf("export async function ");
+    assert.ok(firstExportFn > -1, "portal-auth.ts must contain exported async functions");
+    const moduleScope = authSrc.slice(0, firstExportFn);
+    assert.ok(
+      !moduleScope.includes("new Resend("),
+      "portal-auth.ts must not construct Resend at module scope"
+    );
+    assert.ok(
+      authSrc.slice(firstExportFn).includes("new Resend("),
+      "Resend must still be constructed inside the email-sending function body"
+    );
+  });
+});

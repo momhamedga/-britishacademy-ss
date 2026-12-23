@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
 
   images: {
     // إعدادات الصور السينمائية عالية الجودة
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048],
     qualities: [75, 90],
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 3600,
@@ -32,6 +33,8 @@ const nextConfig: NextConfig = {
       allowedOrigins: [
         'britishacademy-ss.com',
         'www.britishacademy-ss.com',
+        'britishacademy-ss.online',
+        'www.britishacademy-ss.online',
         'localhost:3000'
       ]
     }
