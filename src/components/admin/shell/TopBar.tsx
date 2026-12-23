@@ -13,10 +13,15 @@ const SECTION_LABELS: Record<AdminSection, string> = {
 
 export interface TopBarProps {
   current: AdminSection;
+  hideSectionLabel?: boolean;
   onOpenMobile: () => void;
 }
 
-export default function TopBar({ current, onOpenMobile }: TopBarProps) {
+export default function TopBar({
+  current,
+  hideSectionLabel = false,
+  onOpenMobile,
+}: TopBarProps) {
   const [isPending, startTransition] = useTransition();
 
   const handleSignOut = () => {
@@ -43,12 +48,16 @@ export default function TopBar({ current, onOpenMobile }: TopBarProps) {
           <span className="md:hidden ba-title text-ba-text whitespace-nowrap">
             British Academy
           </span>
-          <span className="md:hidden text-ba-text-faint" aria-hidden="true">
-            /
-          </span>
-          <span className="ba-label text-ba-text truncate">
-            {SECTION_LABELS[current]}
-          </span>
+          {!hideSectionLabel && (
+            <>
+              <span className="md:hidden text-ba-text-faint" aria-hidden="true">
+                /
+              </span>
+              <span className="ba-label text-ba-text truncate">
+                {SECTION_LABELS[current]}
+              </span>
+            </>
+          )}
         </div>
       </div>
 

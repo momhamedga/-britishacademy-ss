@@ -6,7 +6,7 @@ import { getButtonClasses } from "@/components/admin/ui/Button";
 
 export default function AdminDashboard() {
   return (
-    <AppShell current="dashboard">
+    <AppShell current="dashboard" hideSectionLabel>
       <PageHeader
         title="Dashboard"
         description="Manage the academy's courses."
@@ -15,14 +15,15 @@ export default function AdminDashboard() {
       <Card
         title="Courses"
         description="Create, edit and publish course content."
-      >
-        <Link
-          href="/admin/courses"
-          className={getButtonClasses({ variant: "primary", size: "md", fullWidth: true })}
-        >
-          Open courses
-        </Link>
-      </Card>
+        action={
+          <Link
+            href="/admin/courses"
+            className={getButtonClasses({ variant: "primary", size: "md" })}
+          >
+            Open courses
+          </Link>
+        }
+      />
     </AppShell>
   );
 }

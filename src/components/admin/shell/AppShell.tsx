@@ -12,10 +12,15 @@ import {
 
 export interface AppShellProps {
   current: AdminSection;
+  hideSectionLabel?: boolean;
   children: ReactNode;
 }
 
-export default function AppShell({ current, children }: AppShellProps) {
+export default function AppShell({
+  current,
+  hideSectionLabel = false,
+  children,
+}: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const reducedMotion = useBaReducedMotion();
 
@@ -31,7 +36,11 @@ export default function AppShell({ current, children }: AppShellProps) {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <TopBar current={current} onOpenMobile={openMobile} />
+        <TopBar
+          current={current}
+          hideSectionLabel={hideSectionLabel}
+          onOpenMobile={openMobile}
+        />
 
         <main className="flex-1 p-4 md:p-8">
           <motion.div
