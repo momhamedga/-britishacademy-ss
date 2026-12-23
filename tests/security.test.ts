@@ -1,6 +1,8 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 import {
@@ -581,5 +583,41 @@ describe("Phase 3: Production admin login, health, error boundaries, and hero im
       authSrc.slice(firstExportFn).includes("new Resend("),
       "Resend must still be constructed inside the email-sending function body"
     );
+  });
+
+  it("loads src/lib/db.ts lazily without DATABASE_URL and throws only on first use", () => {
+    const env = { ...process.env };
+    delete env.DATABASE_URL;
+    const dbUrl = pathToFileURL(resolve("src/lib/db.ts")).href;
+
+    // 1. Importing without DATABASE_URL must succeed with no throw.
+    const importCheck = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const mod = await import(${JSON.stringify(dbUrl)}); console.log(typeof mod.sql);`,
+      ],
+      { env, encoding: "utf8" }
+    ).trim();
+    assert.equal(importCheck, "function");
+
+    // 2. First actual use without DATABASE_URL must throw an error naming DATABASE_URL.
+    const useCheck = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const { sql } = await import(${JSON.stringify(dbUrl)});
+         try {
+           await sql\`SELECT 1\`;
+           console.log("NO_THROW");
+         } catch (err) {
+           console.log(err instanceof Error ? err.message : String(err));
+         }`,
+      ],
+      { env, encoding: "utf8" }
+    ).trim();
+    assert.match(useCheck, /DATABASE_URL/);
   });
 });
