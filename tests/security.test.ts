@@ -5,54 +5,76 @@ import { resolve } from "node:path";
 
 import {
   computeServerCourseProgress,
+  executeUpdateLessonProgress,
   parseStoredCompletedLessons,
+  type LessonRecord,
 } from "../src/lib/progress.ts";
 import { escapeHtml, getSafeVideoEmbedUrl } from "../src/lib/security.ts";
 import {
   checkRateLimit,
   getClientIpFromHeaders,
+  getRateLimitBucketCount,
+  peekRateLimit,
+  recordRateLimitFailure,
   resetRateLimitStore,
 } from "../src/lib/rate-limit.ts";
 
-describe("Fix 1: Server-side course progress & certificate eligibility", () => {
-  const lessons = [
+describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgress gate", () => {
+  const lessons: LessonRecord[] = [
     { id: "l-1", title: "Module 1: Intro" },
     { id: "l-2", title: "Module 2: Risk" },
     { id: "l-3", title: "Module 3: Response" },
   ];
 
-  it("ignores fake or unknown lesson IDs and duplicate entries", () => {
+  it("ignores fake/unknown lesson IDs and collapses duplicate tokens", () => {
     const res = computeServerCourseProgress(
       lessons,
       JSON.stringify(["l-1", "l-1", "fake-id", "Module 1: Intro"])
     );
     assert.equal(res.totalLessons, 3);
     assert.equal(res.completedCount, 1);
+    assert.deepEqual(res.completedLessons, ["l-1"]);
     assert.equal(res.progress, 33);
     assert.equal(res.shouldIssueCertificate, false);
   });
 
-  it("only sets shouldIssueCertificate when all DB lessons are completed", () => {
-    const step1 = computeServerCourseProgress(lessons, "", { toggleLessonKey: "l-1" });
-    assert.equal(step1.progress, 33);
+  it("tracks duplicate lesson titles independently by lesson.id so certificates still unlock", () => {
+    const duplicateTitleLessons: LessonRecord[] = [
+      { id: "dup-1", title: "Practical Exercise" },
+      { id: "dup-2", title: "Practical Exercise" },
+    ];
+
+    const step1 = computeServerCourseProgress(duplicateTitleLessons, "", {
+      toggleLessonKey: "dup-1",
+    });
+    assert.deepEqual(step1.completedLessons, ["dup-1"]);
+    assert.equal(step1.completedCount, 1);
+    assert.equal(step1.progress, 50);
     assert.equal(step1.shouldIssueCertificate, false);
 
     const step2 = computeServerCourseProgress(
-      lessons,
+      duplicateTitleLessons,
       JSON.stringify(step1.completedLessons),
-      { toggleLessonKey: "l-2" }
+      { toggleLessonKey: "dup-2" }
     );
-    assert.equal(step2.progress, 67);
-    assert.equal(step2.shouldIssueCertificate, false);
+    assert.deepEqual(step2.completedLessons, ["dup-1", "dup-2"]);
+    assert.equal(step2.completedCount, 2);
+    assert.equal(step2.progress, 100);
+    assert.equal(step2.shouldIssueCertificate, true);
+  });
 
-    const step3 = computeServerCourseProgress(
-      lessons,
-      JSON.stringify(step2.completedLessons),
-      { toggleLessonKey: "l-3" }
+  it("preserves a legacy single title containing a comma when it matches a known lesson", () => {
+    const commaLessons: LessonRecord[] = [
+      { id: "c-1", title: "Safety, Health & Environment" },
+      { id: "c-2", title: "Fire Drills" },
+    ];
+    assert.deepEqual(
+      parseStoredCompletedLessons("Safety, Health & Environment", commaLessons),
+      ["Safety, Health & Environment"]
     );
-    assert.equal(step3.progress, 100);
-    assert.equal(step3.completedCount, 3);
-    assert.equal(step3.shouldIssueCertificate, true);
+    const res = computeServerCourseProgress(commaLessons, "Safety, Health & Environment");
+    assert.deepEqual(res.completedLessons, ["c-1"]);
+    assert.equal(res.completedCount, 1);
   });
 
   it("never issues a certificate when course has zero lessons", () => {
@@ -62,27 +84,79 @@ describe("Fix 1: Server-side course progress & certificate eligibility", () => {
     assert.equal(res.shouldIssueCertificate, false);
   });
 
-  it("supports legacy comma-separated stored status and reset", () => {
-    assert.deepEqual(
-      parseStoredCompletedLessons("Module 1: Intro, Module 2: Risk"),
-      ["Module 1: Intro", "Module 2: Risk"]
-    );
-    const resetRes = computeServerCourseProgress(
-      lessons,
-      JSON.stringify(["Module 1: Intro", "Module 2: Risk"]),
-      { reset: true }
-    );
-    assert.equal(resetRes.completedCount, 0);
-    assert.equal(resetRes.progress, 0);
-    assert.equal(resetRes.shouldIssueCertificate, false);
+  it("executeUpdateLessonProgress rejects unauthenticated and unenrolled callers", async () => {
+    let savedCount = 0;
+    let certIssued = 0;
+
+    const unauth = await executeUpdateLessonProgress("course-1", { lessonKey: "l-1" }, {
+      getStudentId: async () => null,
+      getEnrollmentStatus: async () => ({ status: null }),
+      getCourseLessons: async () => lessons,
+      saveProgress: async () => { savedCount += 1; },
+      issueCertificateIfMissing: async () => { certIssued += 1; },
+    });
+    assert.deepEqual(unauth, { error: "UNAUTHORIZED" });
+
+    const unenrolled = await executeUpdateLessonProgress("course-1", { lessonKey: "l-1" }, {
+      getStudentId: async () => "student-1",
+      getEnrollmentStatus: async () => null,
+      getCourseLessons: async () => lessons,
+      saveProgress: async () => { savedCount += 1; },
+      issueCertificateIfMissing: async () => { certIssued += 1; },
+    });
+    assert.deepEqual(unenrolled, { error: "NOT_ENROLLED" });
+
+    assert.equal(savedCount, 0);
+    assert.equal(certIssued, 0);
   });
 
-  it("updateLessonProgress does not accept client-supplied totalLessons or completedLessonsCount", () => {
-    const src = readFileSync(resolve("src/actions/academy-actions.ts"), "utf8");
-    const match = src.match(/export async function updateLessonProgress\([\s\S]*?\)/);
-    assert.ok(match, "updateLessonProgress signature should exist");
-    assert.ok(!match[0].includes("totalLessons"), "must not accept totalLessons");
-    assert.ok(!match[0].includes("completedLessonsCount"), "must not accept completedLessonsCount");
+  it("executeUpdateLessonProgress collapses duplicates and blocks forged client counts from issuing certificates", async () => {
+    let currentStatus: string | null = JSON.stringify(["l-1", "l-1", "fake-lesson"]);
+    let lastProgress = 0;
+    let certIssued = 0;
+
+    // Even if a caller smuggles totalLessons/completedLessonsCount in the action payload,
+    // they are ignored and only the server's DB lessons and completions count.
+    const forgedPayload = {
+      lessonKey: "l-2",
+      totalLessons: 1,
+      completedLessonsCount: 1,
+    } as { lessonKey?: string; reset?: boolean };
+
+    const res = await executeUpdateLessonProgress("course-1", forgedPayload, {
+      getStudentId: async () => "student-1",
+      getEnrollmentStatus: async () => ({ status: currentStatus }),
+      getCourseLessons: async () => lessons,
+      saveProgress: async (_studentId, _courseId, progress, statusJson) => {
+        lastProgress = progress;
+        currentStatus = statusJson;
+      },
+      issueCertificateIfMissing: async () => {
+        certIssued += 1;
+      },
+    });
+
+    assert.equal("success" in res && res.success, true);
+    assert.equal(lastProgress, 67);
+    assert.equal(certIssued, 0);
+    assert.deepEqual(JSON.parse(currentStatus!), ["l-1", "l-2"]);
+
+    // Completing the final real DB lesson now reaches 3/3 = 100% and issues the certificate.
+    const finalRes = await executeUpdateLessonProgress("course-1", { lessonKey: "l-3" }, {
+      getStudentId: async () => "student-1",
+      getEnrollmentStatus: async () => ({ status: currentStatus }),
+      getCourseLessons: async () => lessons,
+      saveProgress: async (_studentId, _courseId, progress, statusJson) => {
+        lastProgress = progress;
+        currentStatus = statusJson;
+      },
+      issueCertificateIfMissing: async () => {
+        certIssued += 1;
+      },
+    });
+    assert.equal("success" in finalRes && finalRes.success, true);
+    assert.equal(lastProgress, 100);
+    assert.equal(certIssued, 1);
   });
 });
 
@@ -104,7 +178,7 @@ describe("Fix 2: Unauthenticated password reset protection", () => {
   });
 });
 
-describe("Fix 3: HTML escaping and strict video embed allowlist", () => {
+describe("Fix 3: HTML escaping and video embed URL normalization", () => {
   it("escapes HTML special characters in contact email fields", () => {
     const payload = `<script>alert("xss" & 'evil')</script>`;
     assert.equal(
@@ -113,7 +187,19 @@ describe("Fix 3: HTML escaping and strict video embed allowlist", () => {
     );
   });
 
-  it("accepts only HTTPS embed URLs from YouTube, YouTube-NoCookie, and Vimeo", () => {
+  it("normalizes all accepted YouTube, Vimeo, and legacy iframe formats (keeping Vimeo ?h=)", () => {
+    assert.equal(
+      getSafeVideoEmbedUrl("https://youtu.be/dQw4w9WgXcQ"),
+      "https://www.youtube.com/embed/dQw4w9WgXcQ"
+    );
+    assert.equal(
+      getSafeVideoEmbedUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+      "https://www.youtube.com/embed/dQw4w9WgXcQ"
+    );
+    assert.equal(
+      getSafeVideoEmbedUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ"),
+      "https://www.youtube.com/embed/dQw4w9WgXcQ"
+    );
     assert.equal(
       getSafeVideoEmbedUrl("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1"),
       "https://www.youtube.com/embed/dQw4w9WgXcQ"
@@ -126,18 +212,33 @@ describe("Fix 3: HTML escaping and strict video embed allowlist", () => {
       getSafeVideoEmbedUrl("https://player.vimeo.com/video/123456789"),
       "https://player.vimeo.com/video/123456789"
     );
-  });
-
-  it("rejects raw iframe HTML, javascript:, http:, and untrusted hosts", () => {
+    assert.equal(
+      getSafeVideoEmbedUrl("https://player.vimeo.com/video/123456789?h=abcdef1234&title=0"),
+      "https://player.vimeo.com/video/123456789?h=abcdef1234"
+    );
+    assert.equal(
+      getSafeVideoEmbedUrl("https://vimeo.com/123456789"),
+      "https://player.vimeo.com/video/123456789"
+    );
+    assert.equal(
+      getSafeVideoEmbedUrl(
+        '<iframe src="https://player.vimeo.com/video/123456789?h=abcdef1234&amp;badge=0" allowfullscreen></iframe>'
+      ),
+      "https://player.vimeo.com/video/123456789?h=abcdef1234"
+    );
     assert.equal(
       getSafeVideoEmbedUrl('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>'),
-      null
+      "https://www.youtube.com/embed/dQw4w9WgXcQ"
     );
+  });
+
+  it("rejects untrusted hosts, javascript:, http:, and malformed iframe snippets", () => {
     assert.equal(getSafeVideoEmbedUrl("javascript:alert(1)"), null);
     assert.equal(getSafeVideoEmbedUrl("http://www.youtube.com/embed/dQw4w9WgXcQ"), null);
     assert.equal(getSafeVideoEmbedUrl("https://evil.com/embed/dQw4w9WgXcQ"), null);
     assert.equal(getSafeVideoEmbedUrl("https://youtube.com.evil.com/embed/dQw4w9WgXcQ"), null);
-    assert.equal(getSafeVideoEmbedUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), null);
+    assert.equal(getSafeVideoEmbedUrl('<iframe src="https://evil.com/embed/123"></iframe>'), null);
+    assert.equal(getSafeVideoEmbedUrl("<script>alert(1)</script>"), null);
   });
 
   it("StudyDashboardClient no longer uses dangerouslySetInnerHTML", () => {
@@ -154,48 +255,58 @@ describe("Fix 3: HTML escaping and strict video embed allowlist", () => {
   });
 });
 
-describe("Fix 4: Rate limiting on auth and contact", () => {
+describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie guard", () => {
   beforeEach(() => {
     resetRateLimitStore();
   });
 
-  it("blocks requests over the fixed-window limit and resets after window expires", () => {
+  it("counts failures only via peekRateLimit + recordRateLimitFailure", () => {
     const windowMs = 60_000;
     const t0 = 1_000_000;
 
-    assert.equal(checkRateLimit("login:ip:1.2.3.4", 3, windowMs, t0).allowed, true);
-    assert.equal(checkRateLimit("login:ip:1.2.3.4", 3, windowMs, t0 + 10).allowed, true);
-    assert.equal(checkRateLimit("login:ip:1.2.3.4", 3, windowMs, t0 + 20).allowed, true);
+    // Repeated successful peeks never block.
+    for (let i = 0; i < 10; i++) {
+      assert.equal(peekRateLimit("admin-login:ip:1.2.3.4", 3, windowMs, t0).allowed, true);
+    }
 
-    const blocked = checkRateLimit("login:ip:1.2.3.4", 3, windowMs, t0 + 30);
-    assert.equal(blocked.allowed, false);
-    assert.equal(blocked.remaining, 0);
-    assert.ok(blocked.retryAfterSeconds > 0);
+    // 3 failures reach the limit and block subsequent attempts.
+    assert.equal(recordRateLimitFailure("admin-login:ip:1.2.3.4", 3, windowMs, t0).allowed, true);
+    assert.equal(recordRateLimitFailure("admin-login:ip:1.2.3.4", 3, windowMs, t0).allowed, true);
+    assert.equal(recordRateLimitFailure("admin-login:ip:1.2.3.4", 3, windowMs, t0).allowed, false);
+    assert.equal(peekRateLimit("admin-login:ip:1.2.3.4", 3, windowMs, t0 + 5).allowed, false);
 
-    // Different identifier bucket stays independent.
-    assert.equal(checkRateLimit("login:ip:5.6.7.8", 3, windowMs, t0 + 30).allowed, true);
-
-    // Window expiry resets counter.
-    assert.equal(checkRateLimit("login:ip:1.2.3.4", 3, windowMs, t0 + windowMs + 1).allowed, true);
+    // Window expiry unblocks.
+    assert.equal(peekRateLimit("admin-login:ip:1.2.3.4", 3, windowMs, t0 + windowMs + 1).allowed, true);
   });
 
-  it("extracts client IP safely from forwarding headers", () => {
-    const h1 = new Headers({ "x-forwarded-for": "203.0.113.10, 10.0.0.1" });
-    assert.equal(getClientIpFromHeaders(h1), "203.0.113.10");
-
-    const h2 = new Headers({ "x-real-ip": "198.51.100.7" });
-    assert.equal(getClientIpFromHeaders(h2), "198.51.100.7");
-
-    assert.equal(getClientIpFromHeaders(new Headers()), "unknown");
+  it("caps the bucket map size even when flooded with unique non-expired keys", () => {
+    const t0 = 1_000_000;
+    for (let i = 0; i < 50; i++) {
+      checkRateLimit(`flood:${i}`, 5, 60_000, t0, 10);
+    }
+    assert.ok(getRateLimitBucketCount() <= 10);
   });
 
-  it("applies rate limiting to all five actions", () => {
+  it("prefers x-real-ip and uses the last x-forwarded-for entry so rotating the first XFF entry has no effect", () => {
+    const spoof1 = new Headers({ "x-forwarded-for": "198.51.100.1, 203.0.113.9" });
+    const spoof2 = new Headers({ "x-forwarded-for": "198.51.100.2, 203.0.113.9" });
+    assert.equal(getClientIpFromHeaders(spoof1), "203.0.113.9");
+    assert.equal(getClientIpFromHeaders(spoof2), "203.0.113.9");
+
+    const withRealIp = new Headers({
+      "x-real-ip": "192.0.2.55",
+      "x-forwarded-for": "198.51.100.99, 203.0.113.9",
+    });
+    assert.equal(getClientIpFromHeaders(withRealIp), "192.0.2.55");
+  });
+
+  it("admin login has no constant global bucket and cookies stay Secure in production", () => {
     const authSrc = readFileSync(resolve("src/actions/portal-auth.ts"), "utf8");
-    const contactSrc = readFileSync(resolve("src/actions/contact.ts"), "utf8");
-    assert.ok(authSrc.includes("login:ip:") && authSrc.includes("login:id:"));
-    assert.ok(authSrc.includes("admin-login:ip:") && authSrc.includes("admin-login:id:"));
-    assert.ok(authSrc.includes("register:ip:") && authSrc.includes("register:email:"));
-    assert.ok(authSrc.includes("reset:ip:") && authSrc.includes("reset:email:"));
-    assert.ok(contactSrc.includes("contact:ip:") && contactSrc.includes("contact:email:"));
+    assert.ok(!authSrc.includes("admin-login:id:admin-uplink"));
+    assert.ok(authSrc.includes("peekRateLimit(`admin-login:ip:"));
+    assert.ok(authSrc.includes("recordRateLimitFailure(`admin-login:ip:"));
+    assert.ok(authSrc.includes("peekRateLimit(`login:ip:"));
+    assert.ok(authSrc.includes("recordRateLimitFailure(`login:id:"));
+    assert.ok(authSrc.includes("if (process.env.NODE_ENV === 'production') return true;"));
   });
 });

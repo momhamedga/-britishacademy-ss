@@ -181,8 +181,9 @@ export default function StudyDashboardClient({ course, lessons, initialProgress,
 
             <div className="space-y-3">
               {lessons.map((lesson, index: number) => {
-                const isCurrent = currentLesson?.title === lesson.title;
-                const isCompleted = completedLessons.includes(lesson.title);
+                const lessonKey = lesson.id || lesson.title;
+                const isCurrent = (currentLesson?.id || currentLesson?.title) === lessonKey;
+                const isCompleted = completedLessons.includes(lessonKey);
 
                 return (
                   <div 

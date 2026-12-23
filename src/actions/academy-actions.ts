@@ -5,7 +5,11 @@ import { Course } from "@/types";
 import { revalidatePath } from "next/cache";
 import { getCurrentStudentId } from "@/lib/session";
 import { unstable_noStore as noStore } from 'next/cache';
-import { computeServerCourseProgress, parseStoredCompletedLessons, type LessonRecord } from "@/lib/progress";
+import {
+  computeServerCourseProgress,
+  executeUpdateLessonProgress,
+  type LessonRecord,
+} from "@/lib/progress";
 
 const FALLBACK_IMAGE = "/logo.webp";
 
@@ -85,18 +89,21 @@ export async function checkTransientProgress(courseId: string) {
     if (data.length === 0) return { isEnrolled: false, progress: 0, lessons: [], completedLessons: [] };
 
     const lessons = await sql`
-      SELECT id, title, description, video_url, duration FROM public.lessons 
+      SELECT id::text as id, title, description, video_url, duration FROM public.lessons 
       WHERE course_id::text = ${courseId} ORDER BY created_at ASC
     `;
 
-    // Parse stored completed lessons safely (supports JSON array and legacy comma-separated format).
-    const completedLessons = parseStoredCompletedLessons(data[0].status as string | null | undefined);
+    // Normalize stored completions to lesson.id (handles JSON arrays and legacy title rows).
+    const normalized = computeServerCourseProgress(
+      lessons as unknown as LessonRecord[],
+      data[0].status as string | null | undefined
+    );
 
     return { 
       isEnrolled: true, 
       progress: parseInt(data[0].progress as string) || 0,
       lessons: lessons || [],
-      completedLessons: completedLessons // حقن المصفوفة هنا لتصل للـ UI ثابتة
+      completedLessons: normalized.completedLessons
     };
   } catch (error) {
     console.error("🔴 checkTransientProgress Error:", error);
@@ -170,69 +177,61 @@ export async function updateLessonProgress(
   action?: { lessonKey?: string; reset?: boolean }
 ) {
   try {
-    const studentId = await getCurrentStudentId();
+    return await executeUpdateLessonProgress(courseId, action, {
+      getStudentId: getCurrentStudentId,
+      getEnrollmentStatus: async (studentId, targetCourseId) => {
+        const rows = await sql`
+          SELECT status FROM public.student_courses
+          WHERE student_id = ${studentId}::uuid
+            AND course_id::text = ${targetCourseId}
+          LIMIT 1
+        `;
+        if (rows.length === 0) return null;
+        return { status: (rows[0].status as string | null) ?? null };
+      },
+      getCourseLessons: async (targetCourseId) => {
+        const rows = await sql`
+          SELECT id::text as id, title FROM public.lessons
+          WHERE course_id::text = ${targetCourseId}
+          ORDER BY created_at ASC
+        `;
+        return rows as unknown as LessonRecord[];
+      },
+      saveProgress: async (studentId, targetCourseId, progress, statusJson) => {
+        await sql`
+          UPDATE student_courses
+          SET progress = ${progress},
+              status = ${statusJson}
+          WHERE student_id = ${studentId}::uuid
+            AND course_id::text = ${targetCourseId}
+        `;
+      },
+      issueCertificateIfMissing: async (studentId, targetCourseId) => {
+        const existingCert = await sql`
+          SELECT id FROM public.certificates
+          WHERE student_id::text = ${studentId} AND course_id::text = ${targetCourseId}
+          LIMIT 1
+        `;
+        if (existingCert.length > 0) return;
 
-    if (!studentId) return { error: "UNAUTHORIZED" };
-
-    // Verify enrollment and load authoritative stored state from the database.
-    const enrollment = await sql`
-      SELECT status FROM public.student_courses
-      WHERE student_id = ${studentId}::uuid
-        AND course_id::text = ${courseId}
-      LIMIT 1
-    `;
-    if (enrollment.length === 0) return { error: "NOT_ENROLLED" };
-
-    // Load authoritative lessons for this course; ignore any client-supplied totals or counts.
-    const lessons = (await sql`
-      SELECT id::text as id, title FROM public.lessons
-      WHERE course_id::text = ${courseId}
-      ORDER BY created_at ASC
-    `) as unknown as LessonRecord[];
-
-    const result = computeServerCourseProgress(
-      lessons,
-      enrollment[0].status as string | null | undefined,
-      {
-        toggleLessonKey: action?.lessonKey ?? null,
-        reset: action?.reset === true,
-      }
-    );
-
-    const statusPayload = JSON.stringify(result.completedLessons);
-
-    await sql`
-      UPDATE student_courses
-      SET progress = ${result.progress},
-          status = ${statusPayload}
-      WHERE student_id = ${studentId}::uuid
-        AND course_id::text = ${courseId}
-    `;
-
-    // Issue a certificate only when the server's own count equals the server's own total.
-    if (result.shouldIssueCertificate) {
-      const existingCert = await sql`SELECT id FROM public.certificates WHERE student_id::text = ${studentId} AND course_id::text = ${courseId} LIMIT 1`;
-
-      if (existingCert.length === 0) {
-        const courseData = await sql`SELECT certificate_template_url FROM public.courses WHERE id::text = ${courseId} LIMIT 1`;
+        const courseData = await sql`
+          SELECT certificate_template_url FROM public.courses
+          WHERE id::text = ${targetCourseId}
+          LIMIT 1
+        `;
         const certUrl = courseData[0]?.certificate_template_url || null;
         const uniqueSerial = `BA-${Math.random().toString(36).substring(2, 7).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
         await sql`
           INSERT INTO public.certificates (student_id, course_id, certificate_code, certificate_url, issued_at)
-          VALUES (${studentId}::uuid, ${courseId}, ${uniqueSerial}, ${certUrl}, NOW())
+          VALUES (${studentId}::uuid, ${targetCourseId}, ${uniqueSerial}, ${certUrl}, NOW())
         `;
-      }
-    }
-
-    revalidatePath('/dashboard/courses');
-    revalidatePath('/dashboard/certificates');
-
-    return {
-      success: true,
-      progress: result.progress,
-      completedLessons: result.completedLessons,
-    };
+      },
+      revalidate: () => {
+        revalidatePath('/dashboard/courses');
+        revalidatePath('/dashboard/certificates');
+      },
+    });
   } catch (error) {
     console.error("🔴 updateLessonProgress Failed:", error);
     return { error: "FAILED" };

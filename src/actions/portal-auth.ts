@@ -18,14 +18,19 @@ import {
 } from '@/lib/session';
 import { hashPassword, verifyPassword, isLegacyPlaintext } from '@/lib/password';
 import { escapeHtml } from '@/lib/security';
-import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import {
+  checkRateLimit,
+  peekRateLimit,
+  recordRateLimitFailure,
+  getClientIpFromHeaders,
+} from '@/lib/rate-limit';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_IP_LIMIT = 10;
-const LOGIN_ID_LIMIT = 5;
-const ADMIN_LOGIN_LIMIT = 5;
+const LOGIN_IP_LIMIT = 20;
+const LOGIN_ID_LIMIT = 15;
+const ADMIN_LOGIN_IP_LIMIT = 5;
 const REGISTER_IP_LIMIT = 5;
 const REGISTER_EMAIL_LIMIT = 3;
 const RESET_IP_LIMIT = 5;
@@ -36,12 +41,11 @@ function isSafeRelativePath(path: string): boolean {
 }
 
 async function isHttpsRequest(): Promise<boolean> {
+  // Always mark cookies Secure in production regardless of client-supplied headers.
+  if (process.env.NODE_ENV === 'production') return true;
   const headerList = await headers();
   const proto = headerList.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
-  if (proto) return proto === 'https';
-  const host = headerList.get('host')?.toLowerCase() || '';
-  if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) return false;
-  return process.env.NODE_ENV === 'production';
+  return proto === 'https';
 }
 
 // 1. Schema التحقق من البيانات
@@ -65,12 +69,13 @@ export async function loginToPortal(prevState: unknown, formData: FormData) {
   const clientIp = getClientIpFromHeaders(await headers());
   const normalizedStudentId = validated.data.studentId.trim().toUpperCase();
 
-  const ipLimit = checkRateLimit(`login:ip:${clientIp}`, LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+  // Check without incrementing so successful logins are never counted against the user.
+  const ipLimit = peekRateLimit(`login:ip:${clientIp}`, LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!ipLimit.allowed) {
     return { error: `Too many login attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
   }
 
-  const idLimit = checkRateLimit(`login:id:${normalizedStudentId}`, LOGIN_ID_LIMIT, RATE_LIMIT_WINDOW_MS);
+  const idLimit = peekRateLimit(`login:id:${normalizedStudentId}`, LOGIN_ID_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!idLimit.allowed) {
     return { error: `Too many login attempts. Please wait ${idLimit.retryAfterSeconds} seconds and try again.` };
   }
@@ -88,6 +93,8 @@ export async function loginToPortal(prevState: unknown, formData: FormData) {
     const student = students[0];
 
     if (!student || !verifyPassword(validated.data.accessCode, student.access_code)) {
+      recordRateLimitFailure(`login:ip:${clientIp}`, LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+      recordRateLimitFailure(`login:id:${normalizedStudentId}`, LOGIN_ID_LIMIT, RATE_LIMIT_WINDOW_MS);
       return { error: "ACCESS DENIED: IDENTITY NOT RECOGNIZED" };
     }
 
@@ -295,14 +302,10 @@ export async function logout() {
 
 export async function verifyAdminUplink(password: string) {
   const clientIp = getClientIpFromHeaders(await headers());
-  const ipLimit = checkRateLimit(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_LIMIT, RATE_LIMIT_WINDOW_MS);
+  // Key admin login on IP only, and count failed attempts only (never successful ones).
+  const ipLimit = peekRateLimit(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!ipLimit.allowed) {
     return { success: false, error: `Too many admin login attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
-  }
-
-  const idLimit = checkRateLimit(`admin-login:id:admin-uplink`, ADMIN_LOGIN_LIMIT, RATE_LIMIT_WINDOW_MS);
-  if (!idLimit.allowed) {
-    return { success: false, error: `Too many admin login attempts. Please wait ${idLimit.retryAfterSeconds} seconds and try again.` };
   }
 
   // هنا تسحب الباسورد من البيئة بأمان بدون PUBLIC
@@ -332,6 +335,7 @@ export async function verifyAdminUplink(password: string) {
     return { success: true };
   }
 
+  recordRateLimitFailure(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
   return { success: false, error: "INVALID_ENCRYPTION_KEY" };
 }
 
