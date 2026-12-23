@@ -27,6 +27,7 @@ interface AdminStudent {
 }
 
 interface Lesson {
+  id?: string;
   title: string;
   description?: string;
   video_url?: string;
@@ -52,21 +53,63 @@ export default function CourseDeploymentHub({ initialData, onBack }: { initialDa
   const [selectedCardFile, setSelectedCardFile] = useState<File | null>(null);
   const cardFileInputRef = useRef<HTMLInputElement>(null);
 
+  const courseId = initialData?.id ?? null;
   const [isSyncing, setIsSyncing] = useState(false);
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [lessonsStatus, setLessonsStatus] = useState<'loading' | 'loaded' | 'error'>(
+    courseId ? 'loading' : 'loaded'
+  );
+  const [loadedCourseId, setLoadedCourseId] = useState<string | null>(courseId ? null : '');
+  const [lessonsRetryTick, setLessonsRetryTick] = useState(0);
 
-  // 📡 جلب الداتا والطلاب والدروس عند التهيئة
+  // Guard against reusing a previous course's lessons if initialData changes without remounting.
+  const isCurrentCourseLoaded = courseId
+    ? lessonsStatus === 'loaded' && loadedCourseId === courseId
+    : true;
+  const isCurrentCourseError = courseId
+    ? lessonsStatus === 'error' && loadedCourseId === courseId
+    : false;
+  const effectiveLessonsStatus: 'loading' | 'loaded' | 'error' = !courseId
+    ? 'loaded'
+    : isCurrentCourseLoaded
+      ? 'loaded'
+      : isCurrentCourseError
+        ? 'error'
+        : 'loading';
+
+  // 📡 جلب الداتا والطلاب والدروس عند التهيئة أو تغير معرف الدورة
   useEffect(() => {
+    let active = true;
     async function loadInitialIntel() {
-      if (initialData?.id) {
-        const existingLessons = await getCourseLessonsForAdmin(initialData.id);
-        if (existingLessons) setLessons(existingLessons as unknown as Lesson[]);
+      if (courseId) {
+        setLessons([]);
+        setLessonsStatus('loading');
+        setLoadedCourseId(courseId);
+        try {
+          const res = await getCourseLessonsForAdmin(courseId);
+          if (!active) return;
+          if (res.success) {
+            setLessons(res.data as unknown as Lesson[]);
+            setLessonsStatus('loaded');
+          } else {
+            setLessonsStatus('error');
+          }
+        } catch {
+          if (active) setLessonsStatus('error');
+        }
+      } else if (active) {
+        setLessons([]);
+        setLessonsStatus('loaded');
+        setLoadedCourseId('');
       }
       const allStudents = await getAllStudentsForAdmin();
-      if (allStudents) setStudents(allStudents as unknown as AdminStudent[]);
+      if (active && allStudents) setStudents(allStudents as unknown as AdminStudent[]);
     }
     loadInitialIntel();
-  }, [initialData]);
+    return () => {
+      active = false;
+    };
+  }, [courseId, lessonsRetryTick]);
 
   const addLessonRow = () => {
     setLessons([...lessons, { title: '', description: '', video_url: '', duration: '15 mins' }]);
@@ -132,6 +175,7 @@ export default function CourseDeploymentHub({ initialData, onBack }: { initialDa
   };
 
   const handleAction = async (formData: FormData) => {
+    if (effectiveLessonsStatus !== 'loaded') return;
     setIsSyncing(true);
     if(initialData?.id) formData.append('id', initialData.id);
     
@@ -427,7 +471,21 @@ export default function CourseDeploymentHub({ initialData, onBack }: { initialDa
                   </motion.div>
                 ))}
               </AnimatePresence>
-              {lessons.length === 0 && (
+              {effectiveLessonsStatus === 'error' && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl border border-error/30 bg-error/10 text-error">
+                  <span className="text-[10px] font-black uppercase tracking-wider">
+                    Could not load existing lessons. Saving is disabled to prevent data loss.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLessonsRetryTick((n) => n + 1)}
+                    className="px-4 py-2 bg-error text-white rounded-xl text-[9px] font-black uppercase tracking-widest shrink-0 hover:opacity-90 transition-opacity"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              {effectiveLessonsStatus === 'loaded' && lessons.length === 0 && (
                 <p className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest py-6 border border-dashed border-black/5 rounded-3xl">No lessons linked. Awaiting vector input assignment.</p>
               )}
             </div>
@@ -454,7 +512,7 @@ export default function CourseDeploymentHub({ initialData, onBack }: { initialDa
               </div>
             )}
             <div className="flex-2">
-              <SubmitAction isFallback={preview === ACADEMY_LOGO_FALLBACK} />
+              <SubmitAction isFallback={preview === ACADEMY_LOGO_FALLBACK} lessonsStatus={effectiveLessonsStatus} />
             </div>
           </div>
         </div>
@@ -481,12 +539,23 @@ function DeleteActionGate({ onConfirm, isSyncing }: { onConfirm: () => void; isS
   );
 }
 
-function SubmitAction({ isFallback }: { isFallback: boolean }) {
+function SubmitAction({ isFallback, lessonsStatus }: { isFallback: boolean; lessonsStatus: 'loading' | 'loaded' | 'error' }) {
   const { pending } = useFormStatus();
+  const isDisabled = pending || lessonsStatus !== 'loaded';
+  const label =
+    lessonsStatus === 'loading'
+      ? "Loading_Lessons..."
+      : lessonsStatus === 'error'
+        ? "Lessons_Load_Failed"
+        : pending
+          ? "Syncing_Protocol..."
+          : isFallback
+            ? "Deploy_With_Identity"
+            : "Execute_Deployment";
   return (
-    <button disabled={pending} className={`w-full py-7 md:py-8 rounded-4xl md:rounded-[3rem] font-black uppercase tracking-[0.4em] text-xs flex items-center justify-center gap-4 transition-all shadow-xl ${isFallback ? 'bg-navy/90 text-gold border border-gold/30' : 'bg-navy text-gold hover:shadow-navy/20'}`}>
-      {pending ? "Syncing_Protocol..." : (isFallback ? "Deploy_With_Identity" : "Execute_Deployment")}
-      {!pending && <Send size={18} />}
+    <button disabled={isDisabled} className={`w-full py-7 md:py-8 rounded-4xl md:rounded-[3rem] font-black uppercase tracking-[0.4em] text-xs flex items-center justify-center gap-4 transition-all shadow-xl disabled:opacity-60 disabled:cursor-not-allowed ${isFallback ? 'bg-navy/90 text-gold border border-gold/30' : 'bg-navy text-gold hover:shadow-navy/20'}`}>
+      {label}
+      {!isDisabled && <Send size={18} />}
     </button>
   );
 }

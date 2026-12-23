@@ -29,7 +29,7 @@ export default async function CourseDetailsPage({ params, searchParams }: Course
     return (
       <StudyDashboardClient
       course={course}
-  lessons={enrollmentStatus.lessons as unknown as { title: string; description?: string; video_url?: string; duration?: string }[]}
+  lessons={enrollmentStatus.lessons as unknown as { id?: string; title: string; description?: string; video_url?: string; duration?: string }[]}
   initialProgress={enrollmentStatus.progress}
   initialCompletedLessons={enrollmentStatus.completedLessons || []}
       />

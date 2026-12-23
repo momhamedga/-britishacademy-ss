@@ -5,6 +5,11 @@ import { Course } from "@/types";
 import { revalidatePath } from "next/cache";
 import { getCurrentStudentId } from "@/lib/session";
 import { unstable_noStore as noStore } from 'next/cache';
+import {
+  computeServerCourseProgress,
+  executeUpdateLessonProgress,
+  type LessonRecord,
+} from "@/lib/progress";
 
 const FALLBACK_IMAGE = "/logo.webp";
 
@@ -84,19 +89,21 @@ export async function checkTransientProgress(courseId: string) {
     if (data.length === 0) return { isEnrolled: false, progress: 0, lessons: [], completedLessons: [] };
 
     const lessons = await sql`
-      SELECT id, title, description, video_url, duration FROM public.lessons 
+      SELECT id::text as id, title, description, video_url, duration FROM public.lessons 
       WHERE course_id::text = ${courseId} ORDER BY created_at ASC
     `;
 
-    // تحويل الـ status النصي المفصول بفاصلة إلى مصفوفة IDs مجدداً
-    const statusText = data[0].status || "";
-    const completedLessons = statusText ? statusText.split(",") : [];
+    // Normalize stored completions to lesson.id (handles JSON arrays and legacy title rows).
+    const normalized = computeServerCourseProgress(
+      lessons as unknown as LessonRecord[],
+      data[0].status as string | null | undefined
+    );
 
     return { 
       isEnrolled: true, 
       progress: parseInt(data[0].progress as string) || 0,
       lessons: lessons || [],
-      completedLessons: completedLessons // حقن المصفوفة هنا لتصل للـ UI ثابتة
+      completedLessons: normalized.completedLessons
     };
   } catch (error) {
     console.error("🔴 checkTransientProgress Error:", error);
@@ -165,47 +172,66 @@ export async function verifyCertificateAction(code: string) {
   } catch { return { success: false, message: "System Error" }; }
 }
 
-export async function updateLessonProgress(courseId: string, totalLessons: number, completedLessonsCount: number, completedLessonsTitles: string[] = []) {
+export async function updateLessonProgress(
+  courseId: string,
+  action?: { lessonKey?: string; reset?: boolean }
+) {
   try {
-    const studentId = await getCurrentStudentId();
+    return await executeUpdateLessonProgress(courseId, action, {
+      getStudentId: getCurrentStudentId,
+      getEnrollmentStatus: async (studentId, targetCourseId) => {
+        const rows = await sql`
+          SELECT status FROM public.student_courses
+          WHERE student_id = ${studentId}::uuid
+            AND course_id::text = ${targetCourseId}
+          LIMIT 1
+        `;
+        if (rows.length === 0) return null;
+        return { status: (rows[0].status as string | null) ?? null };
+      },
+      getCourseLessons: async (targetCourseId) => {
+        const rows = await sql`
+          SELECT id::text as id, title FROM public.lessons
+          WHERE course_id::text = ${targetCourseId}
+          ORDER BY created_at ASC
+        `;
+        return rows as unknown as LessonRecord[];
+      },
+      saveProgress: async (studentId, targetCourseId, progress, statusJson) => {
+        await sql`
+          UPDATE student_courses
+          SET progress = ${progress},
+              status = ${statusJson}
+          WHERE student_id = ${studentId}::uuid
+            AND course_id::text = ${targetCourseId}
+        `;
+      },
+      issueCertificateIfMissing: async (studentId, targetCourseId) => {
+        const existingCert = await sql`
+          SELECT id FROM public.certificates
+          WHERE student_id::text = ${studentId} AND course_id::text = ${targetCourseId}
+          LIMIT 1
+        `;
+        if (existingCert.length > 0) return;
 
-    if (!studentId) return { error: "UNAUTHORIZED" };
-    if (totalLessons === 0) return { success: true, progress: 0 };
-
-    // حساب النسبة المئوية الموزونة بالشعرة
-    const calculatedProgress = Math.min(Math.round((completedLessonsCount / totalLessons) * 100), 100);
-
-    // حقن عناوين الدروس مفصولة بفاصلة في عمود status
-    const statusPayload = completedLessonsTitles.join(",");
-
-    await sql`
-      UPDATE student_courses
-      SET progress = ${calculatedProgress},
-          status = ${statusPayload}
-      WHERE student_id = ${studentId}::uuid
-        AND course_id::text = ${courseId}
-    `;
-
-    // بروتوكول توليد الشهادة التلقائي عند اكتمال الـ 100%
-    if (calculatedProgress === 100) {
-      const existingCert = await sql`SELECT id FROM public.certificates WHERE student_id::text = ${studentId} AND course_id::text = ${courseId} LIMIT 1`;
-
-      if (existingCert.length === 0) {
-        const courseData = await sql`SELECT certificate_template_url FROM public.courses WHERE id::text = ${courseId} LIMIT 1`;
+        const courseData = await sql`
+          SELECT certificate_template_url FROM public.courses
+          WHERE id::text = ${targetCourseId}
+          LIMIT 1
+        `;
         const certUrl = courseData[0]?.certificate_template_url || null;
         const uniqueSerial = `BA-${Math.random().toString(36).substring(2, 7).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
         await sql`
           INSERT INTO public.certificates (student_id, course_id, certificate_code, certificate_url, issued_at)
-          VALUES (${studentId}::uuid, ${courseId}, ${uniqueSerial}, ${certUrl}, NOW())
+          VALUES (${studentId}::uuid, ${targetCourseId}, ${uniqueSerial}, ${certUrl}, NOW())
         `;
-      }
-    }
-
-    revalidatePath('/dashboard/courses');
-    revalidatePath('/dashboard/certificates');
-    
-    return { success: true, progress: calculatedProgress };
+      },
+      revalidate: () => {
+        revalidatePath('/dashboard/courses');
+        revalidatePath('/dashboard/certificates');
+      },
+    });
   } catch (error) {
     console.error("🔴 updateLessonProgress Failed:", error);
     return { error: "FAILED" };

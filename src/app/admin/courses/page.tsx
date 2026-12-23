@@ -1,10 +1,16 @@
+import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
+import { isAdminAuthorized } from "@/lib/session";
 import { Course } from "@/types";
 import CoursesControlPage from "./CoursesControlPage";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
+  if (!(await isAdminAuthorized())) {
+    redirect("/admin/login");
+  }
+
   let courses: Course[] = [];
   let errorState = false;
 

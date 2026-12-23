@@ -50,11 +50,11 @@ export const HERO_SLIDES: HeroSlide[] = [
  * مسارات الصور مرتبة لخدمة الـ UI Cards
  */
 export const ACADEMY_HUB = [
-  { title: 'Membership', href: '/membership', image: '/images/hub/membership.jpg' },
-  { title: 'Instructors', href: '/instructors', image: '/images/hub/instructors.jpg' },
-  { title: 'Programs', href: '/programs', image: '/images/hub/programs.jpg' },
-  { title: 'Training Center', href: '/training-center', image: '/images/hub/center.jpg' },
-  { title: 'My Certificate', href: '/certificates', image: '/images/hub/certificates.jpg' },
+  { title: 'Membership', href: '/Membership', image: '/images/hub/membership.jpg' },
+  { title: 'Instructors', href: '/Instructors', image: '/images/hub/instructors.jpg' },
+  { title: 'Programs', href: '/courses', image: '/images/hub/programs.jpg' },
+  { title: 'About Academy', href: '/about', image: '/images/hub/center.jpg' },
+  { title: 'Certifications', href: '/certifications', image: '/images/hub/certificates.jpg' },
 ];
 
 /** * 4. Neural Engine Config 

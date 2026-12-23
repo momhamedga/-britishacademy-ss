@@ -2,7 +2,7 @@
 
 import { motion } from 'framer-motion'
 import Link from 'next/link'
-import { BookOpen, Award, Settings, LogOut, ShieldAlert, Zap, Terminal, ShieldCheck, User } from 'lucide-react'
+import { BookOpen, Award, Settings, LogOut, ShieldAlert, Zap, Terminal, ShieldCheck } from 'lucide-react'
 import { logout } from '@/actions/portal-auth'
 
 interface ProfileDropdownProps {
@@ -49,8 +49,7 @@ const ProfileDropdown = ({ user, isAdmin = false, close }: ProfileDropdownProps)
           <div className="space-y-1">
             {[
               { icon: Terminal, label: 'Course Deployment Hub', href: '/admin/courses' },
-              { icon: User, label: 'Personnel Records (الطلاب)', href: '/admin/users' },
-              { icon: Settings, label: 'Core System Controls', href: '/admin/settings' },
+              { icon: ShieldCheck, label: 'Admin Control Center', href: '/admin' },
             ].map((item) => (
               <Link key={item.label} href={item.href} onClick={close}>
                 <div className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/3 border border-transparent hover:border-gold/20 transition-all group text-white/50 hover:text-white">
