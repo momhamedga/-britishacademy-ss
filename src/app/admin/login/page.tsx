@@ -15,12 +15,17 @@ export default function AdminLogin() {
     setError(null);
     
     startTransition(async () => {
-      const res = await verifyAdminUplink(pass);
-      
-      if (res.success) {
-        router.push('/admin/courses');
-      } else {
-        setError(res.error || "ACCESS_DENIED");
+      try {
+        const res = await verifyAdminUplink(pass);
+
+        if (res.success) {
+          window.location.assign('/admin/courses');
+        } else {
+          setError(res.error || "ACCESS_DENIED");
+        }
+      } catch (err) {
+        console.error("Admin login error:", err);
+        setError("SERVER_ERROR: admin login failed");
       }
     });
   };

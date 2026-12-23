@@ -301,42 +301,47 @@ export async function logout() {
 }
 
 export async function verifyAdminUplink(password: string) {
-  const clientIp = getClientIpFromHeaders(await headers());
-  // Key admin login on IP only, and count failed attempts only (never successful ones).
-  const ipLimit = peekRateLimit(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
-  if (!ipLimit.allowed) {
-    return { success: false, error: `Too many admin login attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
+  try {
+    const clientIp = getClientIpFromHeaders(await headers());
+    // Key admin login on IP only, and count failed attempts only (never successful ones).
+    const ipLimit = peekRateLimit(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+    if (!ipLimit.allowed) {
+      return { success: false, error: `Too many admin login attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
+    }
+
+    // هنا تسحب الباسورد من البيئة بأمان بدون PUBLIC
+    const secretKey = process.env.ADMIN_SECRET;
+
+    if (!secretKey) {
+      console.error("🔴 CRITICAL: ADMIN_SECRET IS NOT SET IN ENVIRONMENT VARIABLES");
+      return { success: false, error: "SYSTEM_MISCONFIGURATION" };
+    }
+
+    // مقارنة بزمن ثابت لمنع Timing Attacks على السر
+    const provided = Buffer.from(password || "");
+    const expected = Buffer.from(secretKey);
+    const matches = provided.length === expected.length && timingSafeEqual(provided, expected);
+
+    if (matches) {
+      const cookieStore = await cookies();
+      const isSecure = await isHttpsRequest();
+      // كوكي موقّعة بـ HMAC بدل قيمة ثابتة "authorized" ممكن حد يبعتها يدوياً
+      cookieStore.set(ADMIN_COOKIE, await createAdminSessionToken(), {
+        path: "/",
+        maxAge: ADMIN_SESSION_MAX_AGE,
+        sameSite: "strict",
+        secure: isSecure,
+        httpOnly: true,
+      });
+      return { success: true };
+    }
+
+    recordRateLimitFailure(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+    return { success: false, error: "INVALID_ENCRYPTION_KEY" };
+  } catch (err) {
+    console.error("🔴 verifyAdminUplink Failed:", err);
+    return { success: false, error: "ADMIN_LOGIN_FAILED" };
   }
-
-  // هنا تسحب الباسورد من البيئة بأمان بدون PUBLIC
-  const secretKey = process.env.ADMIN_SECRET;
-
-  if (!secretKey) {
-    console.error("🔴 CRITICAL: ADMIN_SECRET IS NOT SET IN ENVIRONMENT VARIABLES");
-    return { success: false, error: "SYSTEM_MISCONFIGURATION" };
-  }
-
-  // مقارنة بزمن ثابت لمنع Timing Attacks على السر
-  const provided = Buffer.from(password || "");
-  const expected = Buffer.from(secretKey);
-  const matches = provided.length === expected.length && timingSafeEqual(provided, expected);
-
-  if (matches) {
-    const cookieStore = await cookies();
-    const isSecure = await isHttpsRequest();
-    // كوكي موقّعة بـ HMAC بدل قيمة ثابتة "authorized" ممكن حد يبعتها يدوياً
-    cookieStore.set(ADMIN_COOKIE, await createAdminSessionToken(), {
-      path: "/",
-      maxAge: ADMIN_SESSION_MAX_AGE,
-      sameSite: "strict",
-      secure: isSecure,
-      httpOnly: true,
-    });
-    return { success: true };
-  }
-
-  recordRateLimitFailure(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
-  return { success: false, error: "INVALID_ENCRYPTION_KEY" };
 }
 
 export async function logoutAdmin() {
