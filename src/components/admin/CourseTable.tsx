@@ -203,7 +203,7 @@ export default function CourseTable({
       {/* Empty state: no courses at all */}
       {state.data.length === 0 ? (
         <Card
-          title="No courses yet."
+          title="No courses yet"
           description="Add your first course to get started."
           action={
             onCreate ? (

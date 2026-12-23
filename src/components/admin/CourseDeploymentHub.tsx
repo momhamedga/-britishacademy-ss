@@ -132,10 +132,10 @@ export default function CourseDeploymentHub({
             setLessons(res.data as unknown as Lesson[]);
             setLessonsStatus("loaded");
           } else {
-            setLessonsStatus("error");
+            setLessonsStatus('error');
           }
         } catch {
-          if (active) setLessonsStatus("error");
+          if (active) setLessonsStatus('error');
         }
       } else if (active) {
         setLessons([]);
@@ -176,7 +176,7 @@ export default function CourseDeploymentHub({
   };
 
   const handleAction = async (formData: FormData) => {
-    if (effectiveLessonsStatus !== "loaded") return;
+    if (effectiveLessonsStatus !== 'loaded') return;
     setFormError(null);
     setIsSyncing(true);
 
