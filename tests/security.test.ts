@@ -226,7 +226,7 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.ok(!sigMatch[0].includes("completedLessonsTitles"));
 
     const adminSrc = readFileSync(resolve("src/actions/admin-actions.ts"), "utf8");
-    assert.ok(adminSrc.includes("await sql.transaction(lessonQueries)"), "upsertCourse must use a transaction");
+    assert.ok(adminSrc.includes("await sql.transaction(txQueries)"), "upsertCourse must use a single transaction for course and lessons");
     assert.ok(
       !adminSrc.includes("DELETE FROM public.lessons WHERE course_id::text = ${targetCourseId}"),
       "upsertCourse must not wipe all lessons on save"
@@ -330,6 +330,19 @@ describe("Fix 3: HTML escaping and video embed URL normalization", () => {
     );
   });
 
+  it("ignores data-src so a hostile data-src cannot shadow the real src attribute", () => {
+    assert.equal(
+      getSafeVideoEmbedUrl(
+        '<iframe data-src="https://evil.com/embed/bad123" src="https://www.youtube.com/embed/goodVideo1"></iframe>'
+      ),
+      "https://www.youtube.com/embed/goodVideo1"
+    );
+    assert.equal(
+      getSafeVideoEmbedUrl('<iframe data-src="https://www.youtube.com/embed/goodVideo1"></iframe>'),
+      null
+    );
+  });
+
   it("StudyDashboardClient no longer uses dangerouslySetInnerHTML", () => {
     const src = readFileSync(resolve("src/components/StudyDashboardClient.tsx"), "utf8");
     assert.ok(!src.includes("dangerouslySetInnerHTML"));
@@ -397,5 +410,68 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
     assert.ok(authSrc.includes("peekRateLimit(`login:ip:"));
     assert.ok(authSrc.includes("recordRateLimitFailure(`login:id:"));
     assert.ok(authSrc.includes("if (process.env.NODE_ENV === 'production') return true;"));
+  });
+});
+
+describe("Phase 2: Dead-end routes, assets, atomic save, and zod declaration", () => {
+  it("redirects unauthenticated portal users to /login instead of /dashboard/login", () => {
+    const src = readFileSync(resolve("src/app/(portal)/layout.tsx"), "utf8");
+    assert.ok(src.includes("redirect('/login')"));
+    assert.ok(!src.includes("/dashboard/login"));
+  });
+
+  it("removes dead admin links from ProfileDropdown", () => {
+    const src = readFileSync(resolve("src/components/portal/ProfileDropdown.tsx"), "utf8");
+    assert.ok(!src.includes("'/admin/users'"));
+    assert.ok(!src.includes("'/admin/settings'"));
+    assert.ok(src.includes("'/admin/courses'"));
+    assert.ok(src.includes("'/admin'"));
+  });
+
+  it("fixes casing and removes dead paths in ACADEMY_HUB and ACADEMY_HUB_ITEMS", () => {
+    const constantsSrc = readFileSync(resolve("src/lib/constants.ts"), "utf8");
+    const hubStart = constantsSrc.indexOf("export const ACADEMY_HUB");
+    const hubEnd = constantsSrc.indexOf("];", hubStart);
+    const hubBlock = constantsSrc.slice(hubStart, hubEnd);
+    assert.ok(hubBlock.includes("'/Membership'"));
+    assert.ok(hubBlock.includes("'/Instructors'"));
+    assert.ok(hubBlock.includes("'/courses'"));
+    assert.ok(hubBlock.includes("'/about'"));
+    assert.ok(hubBlock.includes("'/certifications'"));
+    assert.ok(!hubBlock.includes("'/membership'"));
+    assert.ok(!hubBlock.includes("'/instructors'"));
+    assert.ok(!hubBlock.includes("'/programs'"));
+    assert.ok(!hubBlock.includes("'/training-center'"));
+    assert.ok(!hubBlock.includes("'/certificates'"));
+
+    const itemsSrc = readFileSync(resolve("src/lib/AcademyHub.ts"), "utf8");
+    assert.ok(!itemsSrc.includes("href: '#'"));
+  });
+
+  it("revalidates only real paths in admin-actions.ts and guards CourseDeploymentHub saves", () => {
+    const adminSrc = readFileSync(resolve("src/actions/admin-actions.ts"), "utf8");
+    assert.ok(!adminSrc.includes("revalidatePath('/academy')"));
+    assert.ok(!adminSrc.includes("revalidatePath('/admin/users')"));
+    assert.ok(!adminSrc.includes("revalidatePath('/admin/certificates')"));
+
+    const hubSrc = readFileSync(resolve("src/components/admin/CourseDeploymentHub.tsx"), "utf8");
+    assert.ok(hubSrc.includes("lessonsLoaded"));
+    assert.ok(hubSrc.includes("Loading_Lessons..."));
+  });
+
+  it("removes placeholder Google Maps embeds and missing /favicon.ico reference", () => {
+    const contactGridSrc = readFileSync(resolve("src/components/contact/ContactGrid.tsx"), "utf8");
+    assert.ok(!contactGridSrc.includes("maps/embed?pb="));
+
+    const layoutSrc = readFileSync(resolve("src/app/layout.tsx"), "utf8");
+    assert.ok(!layoutSrc.includes("/favicon.ico"));
+    assert.ok(layoutSrc.includes("/logo.webp"));
+  });
+
+  it("declares zod directly in package.json at the lockfile version", () => {
+    const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    assert.equal(pkg.dependencies?.zod, "4.3.6");
   });
 });

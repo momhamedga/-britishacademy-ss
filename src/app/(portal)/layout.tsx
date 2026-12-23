@@ -17,7 +17,7 @@ export default async function PortalLayout({ children }: { children: React.React
 
   // Route Protection
   if (!userId && !isAuthPage) {
-    redirect('/dashboard/login');
+    redirect('/login');
   }
 
   // Invisible Personalization Feed

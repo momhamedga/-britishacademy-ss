@@ -1,4 +1,5 @@
 "use server"
+import { randomUUID } from "crypto";
 import { sql } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
@@ -65,44 +66,53 @@ export async function upsertCourse(formData: FormData) {
   };
 
   try {
-    let targetCourseId = id;
+    const targetCourseId = id || randomUUID();
+    const txQueries = [];
 
     if (id) {
-      await sql`
-        UPDATE courses SET 
-          title=${data.title}, slug=${data.slug}, category=${data.category}, duration=${data.duration}, level=${data.level}, 
-          instructor_name=${data.instructor_name}, price=${data.price}, image_url=${data.image_url}, 
-          certificate_template_url=${data.certificate_template_url}, is_sia_accredited=${data.is_sia}, full_content=${data.full_content} 
-        WHERE id::text = ${id}
-      `;
+      txQueries.push(
+        sql`
+          UPDATE courses SET 
+            title=${data.title}, slug=${data.slug}, category=${data.category}, duration=${data.duration}, level=${data.level}, 
+            instructor_name=${data.instructor_name}, price=${data.price}, image_url=${data.image_url}, 
+            certificate_template_url=${data.certificate_template_url}, is_sia_accredited=${data.is_sia}, full_content=${data.full_content} 
+          WHERE id::text = ${targetCourseId}
+        `
+      );
 
       if (data.certificate_template_url) {
-        await sql`UPDATE public.certificates SET certificate_url = ${data.certificate_template_url} WHERE course_id::text = ${id}`;
+        txQueries.push(
+          sql`UPDATE public.certificates SET certificate_url = ${data.certificate_template_url} WHERE course_id::text = ${targetCourseId}`
+        );
       }
     } else {
-      const inserted = await sql`
-        INSERT INTO courses (title, slug, category, duration, level, instructor_name, price, image_url, certificate_template_url, is_sia_accredited, full_content) 
-        VALUES (${data.title}, ${data.slug}, ${data.category}, ${data.duration}, ${data.level}, ${data.instructor_name}, ${data.price}, ${data.image_url}, ${data.certificate_template_url}, ${data.is_sia}, ${data.full_content})
-        RETURNING id
-      `;
-      targetCourseId = inserted[0].id;
+      txQueries.push(
+        sql`
+          INSERT INTO courses (id, title, slug, category, duration, level, instructor_name, price, image_url, certificate_template_url, is_sia_accredited, full_content) 
+          VALUES (${targetCourseId}::uuid, ${data.title}, ${data.slug}, ${data.category}, ${data.duration}, ${data.level}, ${data.instructor_name}, ${data.price}, ${data.image_url}, ${data.certificate_template_url}, ${data.is_sia}, ${data.full_content})
+        `
+      );
     }
-    
-    // Update existing lessons in place, insert only new ones, and delete only removed ones atomically.
-    const existingLessonRows = (await sql`
-      SELECT id::text as id FROM public.lessons WHERE course_id::text = ${targetCourseId}
-    `) as unknown as { id: string }[];
-    const existingLessonIds = new Set(existingLessonRows.map((row) => row.id));
-    const keptLessonIds = new Set<string>();
 
+    // Update existing lessons in place, insert only new ones, and delete only removed ones
+    // inside the same atomic transaction as the course row and certificate URL update.
+    const existingLessonIds = new Set<string>();
+    if (id) {
+      const existingLessonRows = (await sql`
+        SELECT id::text as id FROM public.lessons WHERE course_id::text = ${targetCourseId}
+      `) as unknown as { id: string }[];
+      for (const row of existingLessonRows) {
+        existingLessonIds.add(row.id);
+      }
+    }
+    const keptLessonIds = new Set<string>();
     const incomingLessons = Array.isArray(lessonsList) ? lessonsList : [];
-    const lessonQueries = [];
 
     for (const lesson of incomingLessons) {
       const lessonId = typeof lesson.id === 'string' && lesson.id.trim() ? lesson.id.trim() : null;
       if (lessonId && existingLessonIds.has(lessonId)) {
         keptLessonIds.add(lessonId);
-        lessonQueries.push(
+        txQueries.push(
           sql`
             UPDATE public.lessons
             SET title = ${lesson.title},
@@ -113,7 +123,7 @@ export async function upsertCourse(formData: FormData) {
           `
         );
       } else {
-        lessonQueries.push(
+        txQueries.push(
           sql`
             INSERT INTO public.lessons (course_id, title, description, video_url, duration)
             VALUES (${targetCourseId}::uuid, ${lesson.title}, ${lesson.description || null}, ${lesson.video_url || null}, ${lesson.duration || '15 mins'})
@@ -124,7 +134,7 @@ export async function upsertCourse(formData: FormData) {
 
     for (const existingId of existingLessonIds) {
       if (!keptLessonIds.has(existingId)) {
-        lessonQueries.push(
+        txQueries.push(
           sql`
             DELETE FROM public.lessons
             WHERE id::text = ${existingId} AND course_id::text = ${targetCourseId}
@@ -133,13 +143,13 @@ export async function upsertCourse(formData: FormData) {
       }
     }
 
-    if (lessonQueries.length > 0) {
-      await sql.transaction(lessonQueries);
-    }
-    
+    await sql.transaction(txQueries);
+
+    revalidatePath('/');
+    revalidatePath('/courses');
+    revalidatePath('/admin');
     revalidatePath('/admin/courses');
     revalidatePath('/dashboard/certificates');
-    revalidatePath('/academy'); 
     return { success: true };
   } catch (e) { 
     console.error(e);
@@ -152,8 +162,10 @@ export async function deleteCourse(id: string) {
 
   try {
     await sql`DELETE FROM courses WHERE id::text = ${id}`;
+    revalidatePath('/');
+    revalidatePath('/courses');
     revalidatePath('/admin');
-    revalidatePath('/academy');
+    revalidatePath('/admin/courses');
     revalidatePath('/dashboard/certificates');
     return { success: true };
   } catch { return { error: "DELETE_FAILED" }; }
@@ -172,7 +184,9 @@ export async function updateUserRank(userId: string, newRank: 'AGENT' | 'INSTRUC
 
   try {
     await sql`UPDATE students SET rank = ${newRank} WHERE id::text = ${userId}`;
-    revalidatePath('/admin/users');
+    revalidatePath('/admin');
+    revalidatePath('/dashboard');
+    revalidatePath('/dashboard/profile');
     return { success: true };
   } catch { return { error: "RANK_UPDATE_FAILED" }; }
 }
@@ -182,7 +196,7 @@ export async function issueCertificate(studentId: string, courseId: string, code
 
   try {
     await sql`INSERT INTO certificates (student_id, course_id, certificate_code, issued_at) VALUES (${studentId}::uuid, ${courseId}::uuid, ${code}, NOW())`;
-    revalidatePath('/admin/certificates');
+    revalidatePath('/dashboard/certificates');
     return { success: true };
   } catch { return { error: "CERTIFICATE_ISSUE_FAILED" }; }
 }

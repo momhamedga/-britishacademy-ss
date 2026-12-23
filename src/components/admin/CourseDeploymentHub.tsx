@@ -55,18 +55,30 @@ export default function CourseDeploymentHub({ initialData, onBack }: { initialDa
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [lessonsLoaded, setLessonsLoaded] = useState(!initialData?.id);
 
   // 📡 جلب الداتا والطلاب والدروس عند التهيئة
   useEffect(() => {
+    let active = true;
     async function loadInitialIntel() {
       if (initialData?.id) {
-        const existingLessons = await getCourseLessonsForAdmin(initialData.id);
-        if (existingLessons) setLessons(existingLessons as unknown as Lesson[]);
+        if (active) setLessonsLoaded(false);
+        try {
+          const existingLessons = await getCourseLessonsForAdmin(initialData.id);
+          if (active && existingLessons) setLessons(existingLessons as unknown as Lesson[]);
+        } finally {
+          if (active) setLessonsLoaded(true);
+        }
+      } else if (active) {
+        setLessonsLoaded(true);
       }
       const allStudents = await getAllStudentsForAdmin();
-      if (allStudents) setStudents(allStudents as unknown as AdminStudent[]);
+      if (active && allStudents) setStudents(allStudents as unknown as AdminStudent[]);
     }
     loadInitialIntel();
+    return () => {
+      active = false;
+    };
   }, [initialData]);
 
   const addLessonRow = () => {
@@ -133,6 +145,7 @@ export default function CourseDeploymentHub({ initialData, onBack }: { initialDa
   };
 
   const handleAction = async (formData: FormData) => {
+    if (!lessonsLoaded) return;
     setIsSyncing(true);
     if(initialData?.id) formData.append('id', initialData.id);
     
@@ -455,7 +468,7 @@ export default function CourseDeploymentHub({ initialData, onBack }: { initialDa
               </div>
             )}
             <div className="flex-2">
-              <SubmitAction isFallback={preview === ACADEMY_LOGO_FALLBACK} />
+              <SubmitAction isFallback={preview === ACADEMY_LOGO_FALLBACK} lessonsLoaded={lessonsLoaded} />
             </div>
           </div>
         </div>
@@ -482,12 +495,13 @@ function DeleteActionGate({ onConfirm, isSyncing }: { onConfirm: () => void; isS
   );
 }
 
-function SubmitAction({ isFallback }: { isFallback: boolean }) {
+function SubmitAction({ isFallback, lessonsLoaded }: { isFallback: boolean; lessonsLoaded: boolean }) {
   const { pending } = useFormStatus();
+  const isDisabled = pending || !lessonsLoaded;
   return (
-    <button disabled={pending} className={`w-full py-7 md:py-8 rounded-4xl md:rounded-[3rem] font-black uppercase tracking-[0.4em] text-xs flex items-center justify-center gap-4 transition-all shadow-xl ${isFallback ? 'bg-navy/90 text-gold border border-gold/30' : 'bg-navy text-gold hover:shadow-navy/20'}`}>
-      {pending ? "Syncing_Protocol..." : (isFallback ? "Deploy_With_Identity" : "Execute_Deployment")}
-      {!pending && <Send size={18} />}
+    <button disabled={isDisabled} className={`w-full py-7 md:py-8 rounded-4xl md:rounded-[3rem] font-black uppercase tracking-[0.4em] text-xs flex items-center justify-center gap-4 transition-all shadow-xl disabled:opacity-60 disabled:cursor-not-allowed ${isFallback ? 'bg-navy/90 text-gold border border-gold/30' : 'bg-navy text-gold hover:shadow-navy/20'}`}>
+      {!lessonsLoaded ? "Loading_Lessons..." : pending ? "Syncing_Protocol..." : (isFallback ? "Deploy_With_Identity" : "Execute_Deployment")}
+      {!isDisabled && <Send size={18} />}
     </button>
   );
 }

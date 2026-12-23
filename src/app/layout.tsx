@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     template: "%s | British Academy" 
   },
   description: "Pioneering international excellence in security training.",
-  icons: { icon: "/favicon.ico" },
+  icons: { icon: "/logo.webp" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -2,8 +2,8 @@
 
 import { useSyncExternalStore } from 'react';
 import { motion } from 'framer-motion';
-import { CONTACT_INFO_CARDS } from '@/lib/constants';
-import { ChevronRight, Navigation, Share2, Twitter, Instagram, Linkedin, Github, Shield } from 'lucide-react';
+import { CONTACT_CONFIG, CONTACT_INFO_CARDS } from '@/lib/constants';
+import { ChevronRight, Share2, Twitter, Instagram, Linkedin, Github, Shield, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import { useMediaQuery } from "@/hooks/use-media-query";
 
@@ -42,19 +42,14 @@ function DesktopBentoLayout() {
         </h2>
       </motion.div>
 
-      {/* 2. Interactive Map Widget */}
-      <motion.div className="h-75 rounded-[2.5rem] overflow-hidden border border-navy/10 shadow-xl relative group/map">
-        <iframe
-          src="https://www.google.com/maps/embed?pb=..." 
-          className="size-full grayscale contrast-[1.1] transition-all group-hover/map:grayscale-0"
-          style={{ border: 0 }}
-          loading="lazy"
-        />
-        <div className="absolute top-4 left-4 z-20">
-           <div className="px-3 py-1.5 bg-white/90 backdrop-blur-md rounded-full border border-navy/10 flex items-center gap-2">
-              <div className="size-1.5 bg-emerald-500 rounded-full animate-pulse" />
-              <span className="text-[8px] font-black text-navy uppercase tracking-widest">LIVE_SIGNAL</span>
-           </div>
+      {/* 2. Static Headquarters Address Card */}
+      <motion.div className="p-8 rounded-[2.5rem] bg-white border border-navy/10 shadow-xl flex items-start gap-5">
+        <div className="size-12 rounded-xl bg-navy text-gold flex items-center justify-center shrink-0">
+          <MapPin size={22} />
+        </div>
+        <div className="space-y-1">
+          <span className="text-[8px] font-black text-mediumBlue uppercase tracking-[0.25em] block">Headquarters</span>
+          <p className="text-sm font-bold text-navy leading-relaxed">{CONTACT_CONFIG.address}</p>
         </div>
       </motion.div>
 
@@ -130,33 +125,16 @@ function MobileNativeLayout() {
         <p className="text-[10px] font-medium text-navy/40 mt-4 uppercase tracking-[0.3em]">Ready for secure synchronization</p>
       </motion.div>
 
-      {/* 3. Bento Map Widget */}
-      <motion.div 
-        whileTap={{ scale: 0.98 }}
-        className="relative h-100 rounded-[3.5rem] overflow-hidden border-4 border-white shadow-2xl group"
-      >
-        <iframe
-          src="https://www.google.com/maps/embed?pb=..." 
-          className="size-full grayscale contrast-[1.2] brightness-[0.9] scale-110"
-          style={{ border: 0 }}
-          loading="lazy"
-        />
-        <div className="absolute top-6 left-6 right-6 flex justify-between items-start pointer-events-none">
-          <div className="p-3 bg-navy text-white rounded-2xl flex items-center gap-2 shadow-2xl">
-            <div className="size-2 bg-gold rounded-full animate-pulse" />
-            <span className="text-[8px] font-black uppercase tracking-widest">DXB_NODE_LOCKED</span>
-          </div>
-          <div className="size-10 rounded-xl bg-white/90 backdrop-blur-md flex items-center justify-center shadow-lg">
-             <Navigation size={18} className="text-navy" />
-          </div>
+      {/* 3. Static Headquarters Address Card */}
+      <div className="p-8 rounded-[2.5rem] bg-white border-4 border-white shadow-xl flex items-start gap-4">
+        <div className="size-12 rounded-2xl bg-navy text-gold flex items-center justify-center shrink-0">
+          <MapPin size={22} />
         </div>
-
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[85%]">
-          <button className="w-full py-5 bg-white/90 backdrop-blur-xl rounded-3xl text-navy font-black text-[10px] uppercase tracking-[0.4em] shadow-2xl flex items-center justify-center gap-3">
-             Initiate Navigation
-          </button>
+        <div className="space-y-1">
+          <span className="text-[8px] font-black text-navy/40 uppercase tracking-[0.25em] block">Headquarters</span>
+          <p className="text-sm font-bold text-navy leading-relaxed">{CONTACT_CONFIG.address}</p>
         </div>
-      </motion.div>
+      </div>
 
       {/* 4. Social Grid */}
       <div className="grid grid-cols-4 gap-4">
