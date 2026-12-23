@@ -1,6 +1,6 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
@@ -448,23 +448,42 @@ describe("Phase 2: Dead-end routes, assets, atomic save, and zod declaration", (
     assert.ok(!itemsSrc.includes("href: '#'"));
   });
 
-  it("revalidates only real paths in admin-actions.ts and guards CourseDeploymentHub saves", () => {
+  it("revalidates only real paths in admin-actions.ts and guards CourseDeploymentHub saves on error and course switch", () => {
     const adminSrc = readFileSync(resolve("src/actions/admin-actions.ts"), "utf8");
     assert.ok(!adminSrc.includes("revalidatePath('/academy')"));
     assert.ok(!adminSrc.includes("revalidatePath('/admin/users')"));
     assert.ok(!adminSrc.includes("revalidatePath('/admin/certificates')"));
+    assert.ok(adminSrc.includes('return { success: false, error: "LESSONS_FETCH_FAILED" }'));
+    assert.ok(!adminSrc.includes("catch { return []; }"));
 
     const hubSrc = readFileSync(resolve("src/components/admin/CourseDeploymentHub.tsx"), "utf8");
-    assert.ok(hubSrc.includes("lessonsLoaded"));
+    assert.ok(hubSrc.includes("effectiveLessonsStatus !== 'loaded'"));
+    assert.ok(hubSrc.includes("loadedCourseId === courseId"));
+    assert.ok(hubSrc.includes("setLessonsStatus('error')"));
     assert.ok(hubSrc.includes("Loading_Lessons..."));
+    assert.ok(hubSrc.includes("Lessons_Load_Failed"));
+    assert.ok(hubSrc.includes("Retry"));
   });
 
-  it("removes placeholder Google Maps embeds and missing /favicon.ico reference", () => {
+  it("places Instructors inside (public) layout and removes mismatched Dubai coordinates", () => {
+    assert.ok(existsSync(resolve("src/app/(public)/Instructors/page.tsx")));
+    assert.ok(!existsSync(resolve("src/app/Instructors/page.tsx")));
+
+    const contactGridSrc = readFileSync(resolve("src/components/contact/ContactGrid.tsx"), "utf8");
+    assert.ok(!contactGridSrc.includes("25.2048"));
+    assert.ok(!contactGridSrc.includes("55.2708"));
+  });
+
+  it("removes placeholder Google Maps embeds and configures PNG + WebP favicons", () => {
     const contactGridSrc = readFileSync(resolve("src/components/contact/ContactGrid.tsx"), "utf8");
     assert.ok(!contactGridSrc.includes("maps/embed?pb="));
 
+    assert.ok(existsSync(resolve("public/favicon-32x32.png")));
+    assert.ok(existsSync(resolve("public/apple-touch-icon.png")));
     const layoutSrc = readFileSync(resolve("src/app/layout.tsx"), "utf8");
     assert.ok(!layoutSrc.includes("/favicon.ico"));
+    assert.ok(layoutSrc.includes("/favicon-32x32.png"));
+    assert.ok(layoutSrc.includes("/apple-touch-icon.png"));
     assert.ok(layoutSrc.includes("/logo.webp"));
   });
 

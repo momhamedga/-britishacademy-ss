@@ -171,12 +171,22 @@ export async function deleteCourse(id: string) {
   } catch { return { error: "DELETE_FAILED" }; }
 }
 
-export async function getCourseLessonsForAdmin(courseId: string) {
-  if (!(await isAdminAuthorized())) return [];
+export async function getCourseLessonsForAdmin(courseId: string): Promise<
+  | { success: true; data: { id: string; title: string; description: string | null; video_url: string | null; duration: string }[]; error?: undefined }
+  | { success: false; data?: undefined; error: string }
+> {
+  if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
 
   try {
-    return await sql`SELECT id::text as id, title, description, video_url, duration FROM public.lessons WHERE course_id::text = ${courseId} ORDER BY created_at ASC`;
-  } catch { return []; }
+    const rows = await sql`SELECT id::text as id, title, description, video_url, duration FROM public.lessons WHERE course_id::text = ${courseId} ORDER BY created_at ASC`;
+    return {
+      success: true,
+      data: rows as unknown as { id: string; title: string; description: string | null; video_url: string | null; duration: string }[],
+    };
+  } catch (error) {
+    console.error("🔴 getCourseLessonsForAdmin Failed:", error);
+    return { success: false, error: "LESSONS_FETCH_FAILED" };
+  }
 }
 
 export async function updateUserRank(userId: string, newRank: 'AGENT' | 'INSTRUCTOR' | 'ADMIN') {

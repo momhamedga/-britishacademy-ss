@@ -72,9 +72,9 @@ function DesktopBentoLayout() {
         ))}
       </div>
 
-      {/* 4. Social & Coordinates HUD */}
+      {/* 4. Social HUD */}
       <div className="p-6 rounded-[2.5rem] bg-navy relative overflow-hidden">
-        <div className="flex items-center justify-between relative z-10">
+        <div className="flex items-center justify-center relative z-10">
           <div className="flex gap-3">
             {[Twitter, Instagram, Linkedin, Github].map((Icon, i) => (
               <Link key={i} href="#">
@@ -83,11 +83,6 @@ function DesktopBentoLayout() {
                 </motion.div>
               </Link>
             ))}
-          </div>
-          <div className="text-right">
-             <p className="text-[6px] font-mono text-white/20 uppercase leading-tight">
-                25.2048° N <br /> 55.2708° E
-             </p>
           </div>
         </div>
       </div>
