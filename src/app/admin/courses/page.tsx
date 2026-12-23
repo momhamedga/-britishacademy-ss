@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { Course } from "@/types";
+import AppShell from "@/components/admin/shell/AppShell";
 import CoursesControlPage from "./CoursesControlPage";
 
 export const dynamic = "force-dynamic";
@@ -31,5 +32,9 @@ export default async function AdminPage() {
     );
   }
 
-  return <CoursesControlPage initialCourses={courses} />;
+  return (
+    <AppShell current="courses">
+      <CoursesControlPage initialCourses={courses} />
+    </AppShell>
+  );
 }

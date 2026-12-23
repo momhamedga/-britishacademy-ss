@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+/*
+ * British Academy Admin Colour Rules (source of truth for all admin UI):
+ * - Page background: --ba-surface. Cards: white on top with 1px --ba-border.
+ *   Never a coloured card except a status card.
+ * - Body text: --ba-text. Secondary text: --ba-text-muted. --ba-text-faint is
+ *   for metadata only (counts, timestamps), never for a label someone must read.
+ * - Gold is an accent: primary action fill, active nav marker, focus ring, one
+ *   accent line per screen. Gold is never a background for body text and never
+ *   a large surface.
+ * - On white, small gold text uses --ba-gold-600. --ba-gold-500 is only for
+ *   fills, borders and rings, never for text under 18px.
+ * - Navy is structure: sidebar, dark panels, primary button. Navy is never used
+ *   for body text on white.
+ * - Status colours only ever mean status. --ba-danger is not decoration.
+ */
+
 /* 1. تعريف المتغيرات بنظام OKLCH المطور 2026 */
 :root {
   /* الخلفية الأساسية للموقع (Light Mode Default) */
@@ -18,6 +34,56 @@
 
   --font-display: var(--font-syne), "Syne", sans-serif;
   --font-sans: var(--font-inter), "Inter", sans-serif;
+
+  /* --- Admin Design System Tokens (--ba-*) --- */
+  /* brand */
+  --ba-navy-900: oklch(20% 0.06 260);
+  --ba-navy-800: oklch(25% 0.08 260);
+  --ba-navy-700: oklch(32% 0.07 260);
+  --ba-gold-600: oklch(66% 0.14 78);
+  --ba-gold-500: oklch(75% 0.15 85);
+  --ba-gold-200: oklch(92% 0.06 90);
+  /* neutrals */
+  --ba-surface: oklch(99% 0.003 260);
+  --ba-surface-2: oklch(97% 0.005 260);
+  --ba-surface-3: oklch(94% 0.007 260);
+  --ba-border: oklch(90% 0.008 260);
+  --ba-border-strong: oklch(84% 0.01 260);
+  --ba-text: oklch(24% 0.02 260);
+  --ba-text-muted: oklch(52% 0.02 260);
+  --ba-text-faint: oklch(66% 0.015 260);
+  /* status */
+  --ba-success: oklch(58% 0.13 155);
+  --ba-warning: oklch(72% 0.14 75);
+  --ba-danger: oklch(55% 0.19 25);
+  --ba-info: oklch(58% 0.11 250);
+  /* focus */
+  --ba-focus: oklch(75% 0.15 85);
+
+  /* spacing scale (4px base) */
+  --ba-space-1: 4px;
+  --ba-space-2: 8px;
+  --ba-space-3: 12px;
+  --ba-space-4: 16px;
+  --ba-space-5: 24px;
+  --ba-space-6: 32px;
+  --ba-space-7: 48px;
+  --ba-space-8: 64px;
+
+  /* radius scale */
+  --ba-radius-sm: 8px;
+  --ba-radius-md: 12px;
+  --ba-radius-lg: 16px;
+
+  /* elevation */
+  --ba-shadow-sm: 0 1px 2px oklch(24% 0.02 260 / 0.06);
+  --ba-shadow-md: 0 8px 24px oklch(24% 0.02 260 / 0.08);
+
+  /* motion */
+  --ba-dur-1: 120ms;
+  --ba-dur-2: 200ms;
+  --ba-dur-3: 320ms;
+  --ba-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* 🛡️ توحيد الهوية: القضاء على فرق الألوان */
@@ -48,6 +114,34 @@ html[data-scroll-behavior="smooth"] {
 
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
+
+  /* Admin design system colours */
+  --color-ba-navy-900: var(--ba-navy-900);
+  --color-ba-navy-800: var(--ba-navy-800);
+  --color-ba-navy-700: var(--ba-navy-700);
+  --color-ba-gold-600: var(--ba-gold-600);
+  --color-ba-gold-500: var(--ba-gold-500);
+  --color-ba-gold-200: var(--ba-gold-200);
+  --color-ba-surface: var(--ba-surface);
+  --color-ba-surface-2: var(--ba-surface-2);
+  --color-ba-surface-3: var(--ba-surface-3);
+  --color-ba-border: var(--ba-border);
+  --color-ba-border-strong: var(--ba-border-strong);
+  --color-ba-text: var(--ba-text);
+  --color-ba-text-muted: var(--ba-text-muted);
+  --color-ba-text-faint: var(--ba-text-faint);
+  --color-ba-success: var(--ba-success);
+  --color-ba-warning: var(--ba-warning);
+  --color-ba-danger: var(--ba-danger);
+  --color-ba-info: var(--ba-info);
+  --color-ba-focus: var(--ba-focus);
+
+  /* Admin radii and shadows */
+  --radius-ba-sm: var(--ba-radius-sm);
+  --radius-ba-md: var(--ba-radius-md);
+  --radius-ba-lg: var(--ba-radius-lg);
+  --shadow-ba-sm: var(--ba-shadow-sm);
+  --shadow-ba-md: var(--ba-shadow-md);
 
   /* أنيميشن */
   --animate-float: float 5s ease-in-out infinite;
@@ -88,6 +182,157 @@ html[data-scroll-behavior="smooth"] {
   /* في الـ Portal نخلي العناوين بيضاء تلقائياً */
   .portal-theme h1, .portal-theme h2, .portal-theme h3 {
     @apply text-white;
+  }
+}
+
+/* 4. Admin Design System Components */
+@layer components {
+  .ba-admin {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    color: var(--ba-text);
+    background-color: var(--ba-surface);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .ba-admin h1,
+  .ba-admin h2,
+  .ba-admin h3,
+  .ba-admin h4 {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-style: normal;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .ba-admin :focus-visible {
+    outline: 2px solid var(--ba-focus);
+    outline-offset: 2px;
+  }
+
+  .ba-display {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 700;
+    font-style: normal;
+    text-transform: none;
+    letter-spacing: -0.02em;
+  }
+
+  .ba-h1 {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 700;
+    font-style: normal;
+    text-transform: none;
+    letter-spacing: -0.015em;
+  }
+
+  .ba-title {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .ba-label {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    font-style: normal;
+  }
+
+  .ba-body {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+    font-style: normal;
+    max-width: 72ch;
+  }
+
+  .ba-eyebrow {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-style: normal;
+  }
+
+  .ba-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ba-content {
+    width: 100%;
+    max-width: 1200px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .ba-login-card {
+    width: 100%;
+    max-width: 400px;
+  }
+
+  .ba-nav-active {
+    background-color: var(--ba-gold-200);
+    color: var(--ba-navy-900);
+    box-shadow: inset 3px 0 0 0 var(--ba-gold-500);
+  }
+
+  .ba-nav-inactive {
+    color: color-mix(in oklch, white 72%, transparent);
+  }
+
+  .ba-nav-inactive:hover {
+    color: white;
+    background-color: color-mix(in oklch, white 8%, transparent);
+  }
+
+  .ba-wordmark {
+    font-family: var(--font-admin), system-ui, sans-serif;
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ba-navy-900);
+    font-style: normal;
+  }
+
+  .ba-wordmark-rule {
+    width: 12px;
+    height: 2px;
+    background-color: var(--ba-gold-500);
+  }
+
+  .ba-interactive {
+    transition:
+      transform var(--ba-dur-1) var(--ba-ease),
+      box-shadow var(--ba-dur-1) var(--ba-ease),
+      background-color var(--ba-dur-1) var(--ba-ease),
+      color var(--ba-dur-1) var(--ba-ease),
+      border-color var(--ba-dur-1) var(--ba-ease);
+  }
+
+  .ba-interactive:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: var(--ba-shadow-sm);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ba-interactive,
+    .ba-interactive:hover:not(:disabled) {
+      transition: none;
+      transform: none;
+    }
   }
 }
 
