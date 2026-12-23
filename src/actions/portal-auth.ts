@@ -18,14 +18,7 @@ import {
 } from '@/lib/session';
 import { hashPassword, verifyPassword, isLegacyPlaintext } from '@/lib/password';
 import { escapeHtml } from '@/lib/security';
-import {
-  checkRateLimit,
-  peekRateLimit,
-  recordRateLimitFailure,
-  getClientIpFromHeaders,
-} from '@/lib/rate-limit';
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+import { checkRateLimit, peekRateLimit, recordRateLimitFailure, getClientIpFromHeaders } from '@/lib/rate-limit';
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_IP_LIMIT = 20;
@@ -199,6 +192,7 @@ export async function requestPasswordReset(
     const safeName = escapeHtml(user.name);
     const safeStudentId = escapeHtml(user.student_id);
 
+    const resend = new Resend(process.env.RESEND_API_KEY);
     const { error } = await resend.emails.send({
       from: 'Academy Terminal <info@britishacademy-ss.com>',
       to: [email],

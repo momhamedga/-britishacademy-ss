@@ -567,4 +567,19 @@ describe("Phase 3: Production admin login, health, error boundaries, and hero im
     assert.ok(loginSrc.includes("catch"));
     assert.ok(loginSrc.includes("window.location.assign('/admin/courses')"));
   });
+
+  it("constructs Resend only inside function bodies in portal-auth.ts, never at module scope", () => {
+    const authSrc = readFileSync(resolve("src/actions/portal-auth.ts"), "utf8");
+    const firstExportFn = authSrc.indexOf("export async function ");
+    assert.ok(firstExportFn > -1, "portal-auth.ts must contain exported async functions");
+    const moduleScope = authSrc.slice(0, firstExportFn);
+    assert.ok(
+      !moduleScope.includes("new Resend("),
+      "portal-auth.ts must not construct Resend at module scope"
+    );
+    assert.ok(
+      authSrc.slice(firstExportFn).includes("new Resend("),
+      "Resend must still be constructed inside the email-sending function body"
+    );
+  });
 });
