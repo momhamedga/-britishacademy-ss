@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft } from "lucide-react";
 import { verifyAdminUplink } from "@/actions/portal-auth";
+import BrandLockup from "@/components/admin/ui/BrandLockup";
 import Button from "@/components/admin/ui/Button";
 import FormField from "@/components/admin/ui/FormField";
 import Input from "@/components/admin/ui/Input";
@@ -59,16 +59,7 @@ export default function AdminLogin() {
         animate="visible"
         className="ba-login-card flex flex-col gap-6"
       >
-        <div className="flex justify-center">
-          <Image
-            src="/logo.webp"
-            alt="British Academy"
-            width={56}
-            height={56}
-            priority
-            className="h-14 w-14 object-contain"
-          />
-        </div>
+        <BrandLockup variant="login" />
 
         <section className="bg-white rounded-ba-lg border border-ba-border shadow-ba-md p-6 md:p-8">
           <div className="flex flex-col gap-2 mb-6">

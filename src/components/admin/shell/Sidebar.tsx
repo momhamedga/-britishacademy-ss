@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, BookOpen, LayoutDashboard, X } from "lucide-react";
+import BrandLockup from "../ui/BrandLockup";
 import {
   backdropVariants,
   sidebarDrawerReducedVariants,
@@ -52,14 +52,7 @@ function SidebarContent({
           aria-label="British Academy"
           className="inline-flex h-10 items-center rounded-ba-sm"
         >
-          <Image
-            src="/logo.webp"
-            alt="British Academy"
-            width={32}
-            height={32}
-            priority
-            className="h-8 w-8 object-contain"
-          />
+          <BrandLockup variant="sidebar" />
         </Link>
         {showCloseButton && onClose ? (
           <button

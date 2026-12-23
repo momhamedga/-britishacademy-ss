@@ -1,9 +1,9 @@
 "use client";
 
 import { useTransition } from "react";
-import Image from "next/image";
 import { Menu } from "lucide-react";
 import { logoutAdmin } from "@/actions/portal-auth";
+import BrandLockup from "../ui/BrandLockup";
 import Button from "../ui/Button";
 import type { AdminSection } from "./Sidebar";
 
@@ -46,14 +46,9 @@ export default function TopBar({
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
         <div className="flex items-center gap-2 min-w-0">
-          <Image
-            src="/logo.webp"
-            alt="British Academy"
-            width={24}
-            height={24}
-            priority
-            className="md:hidden h-6 w-6 object-contain shrink-0"
-          />
+          <div className="md:hidden">
+            <BrandLockup variant="topbar" />
+          </div>
           {!hideSectionLabel && (
             <>
               <span className="md:hidden text-ba-text-faint" aria-hidden="true">

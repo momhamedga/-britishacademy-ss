@@ -45,7 +45,7 @@ export default function AppShell({
         <main className="flex-1 p-4 md:p-8">
           <motion.div
             variants={reducedMotion ? fadeUpReducedVariants : fadeUpVariants}
-            initial="hidden"
+            initial={false}
             animate="visible"
             className="ba-content"
           >
