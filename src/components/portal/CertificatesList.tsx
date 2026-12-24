@@ -88,6 +88,9 @@ export default function CertificatesList() {
             <span className="text-[10px] font-mono font-black text-gold/50 tracking-widest group-hover:text-gold transition-colors block">
               {cert.certificate_code}
             </span>
+            {cert.revoked_at && (
+              <span className="text-[8px] font-black uppercase tracking-widest text-red-400">Revoked</span>
+            )}
           </div>
         </div>
 

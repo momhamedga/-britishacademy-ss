@@ -4,6 +4,7 @@ import StatsGrid from "@/components/portal/StatsGrid";
 import { sql } from "@/lib/db";
 import { BookOpen, ShieldCheck, Activity } from 'lucide-react';
 import { getCurrentStudentId } from "@/lib/session";
+import Link from "next/link";
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,16 @@ export default async function DashboardPage() {
     sql`SELECT COUNT(*) as total FROM public.student_courses WHERE student_id = ${realStudentUuid}::uuid`,
     sql`SELECT AVG(progress) as average FROM public.student_courses WHERE student_id = ${realStudentUuid}::uuid`
   ]);
+  let certificateCount = 0;
+  let membershipCardAvailable = false;
+  try {
+    const [certificateRows, cardRows] = await Promise.all([
+      sql`SELECT COUNT(*) AS total FROM public.certificates WHERE student_id = ${realStudentUuid}::uuid AND revoked_at IS NULL`,
+      sql`SELECT id FROM public.membership_cards WHERE student_id = ${realStudentUuid}::uuid AND revoked_at IS NULL LIMIT 1`,
+    ]);
+    certificateCount = parseInt(certificateRows[0]?.total || "0");
+    membershipCardAvailable = cardRows.length > 0;
+  } catch {}
 
   const activeCourses = parseInt(coursesCountRes[0]?.total || "0");
   const overallProgress = Math.round(Number(avgProgressRes[0]?.average) || 0);
@@ -73,6 +84,17 @@ export default async function DashboardPage() {
           icon={<Activity size={16} className="text-emerald-500" />} 
           description="Neon DB: Stable"
         />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+        <Link href="/dashboard/certificates" className="border border-white/3 bg-navy rounded-xl p-4 hover:border-gold/30 transition-colors">
+          <p className="text-[9px] font-black uppercase tracking-widest text-gold/60">Certificates</p>
+          <p className="mt-1 text-xl font-black text-white">{certificateCount}</p>
+        </Link>
+        <Link href="/dashboard/MembershipCard" className="border border-white/3 bg-navy rounded-xl p-4 hover:border-gold/30 transition-colors">
+          <p className="text-[9px] font-black uppercase tracking-widest text-gold/60">Membership Card</p>
+          <p className="mt-1 text-sm font-black text-white">{membershipCardAvailable ? "Available" : "Not issued"}</p>
+        </Link>
       </div>
 
       {/* 4️⃣ Intelligence Feed - Sharp Compact navy UI */}
