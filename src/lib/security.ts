@@ -7,6 +7,38 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
+export function getSafeRedirectPath(raw: string | null | undefined): string {
+  if (!raw || typeof raw !== "string") return "/";
+
+  const path = raw.trim();
+  let decodedPath = path;
+  try {
+    decodedPath = decodeURIComponent(path);
+  } catch {
+    return "/";
+  }
+
+  if (
+    !decodedPath.startsWith("/") ||
+    decodedPath.startsWith("//") ||
+    decodedPath.includes("\\") ||
+    decodedPath.includes("://") ||
+    /^[a-z][a-z0-9+.-]*:/i.test(decodedPath) ||
+    /[\u0000-\u001f\u007f]/.test(decodedPath)
+  ) {
+    return "/";
+  }
+
+  try {
+    const parsed = new URL(decodedPath, "https://local.invalid");
+    if (parsed.origin !== "https://local.invalid") return "/";
+  } catch {
+    return "/";
+  }
+
+  return decodedPath;
+}
+
 const YOUTUBE_HOSTS = new Set([
   "youtube.com",
   "www.youtube.com",
