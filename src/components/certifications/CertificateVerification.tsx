@@ -3,14 +3,17 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QrCode, ShieldCheck, FileText, Share2, Search, ArrowRight, Loader2, XCircle, CheckCircle2, type LucideIcon } from 'lucide-react';
-import { verifyCertificateAction } from "@/actions/academy-actions"; // تأكد من المسار
+import { verifyCredentialAction } from "@/actions/credential-actions";
 
 interface CertificateResult {
-  student_name: string;
-  course_title: string;
-  certificate_url?: string | null;
-  certificate_code: string;
-  issued_at: string;
+  holderName: string;
+  purpose: string;
+  assetUrl?: string | null;
+  code: string;
+  issuedAt: string;
+  validity: string;
+  kind: "certificate" | "membership-card";
+  revoked: boolean;
 }
 
 export default function CertificateVerification() {
@@ -22,10 +25,19 @@ export default function CertificateVerification() {
     if (!code) return;
     setStatus('loading');
     
-    const response = await verifyCertificateAction(code);
+    const response = await verifyCredentialAction({ code });
     
     if (response.success) {
-      setResult(response.certificate as unknown as CertificateResult);
+      setResult({
+        holderName: response.holderName ?? "",
+        purpose: response.purpose ?? "",
+        assetUrl: response.assetUrl,
+        code: response.code ?? "",
+        issuedAt: response.issuedAt instanceof Date ? response.issuedAt.toISOString() : String(response.issuedAt ?? ""),
+        validity: response.validity ?? "",
+        kind: response.kind === "membership-card" ? "membership-card" : "certificate",
+        revoked: response.revoked ?? false,
+      });
       setStatus('success');
     } else {
       setStatus('error');
@@ -99,27 +111,37 @@ export default function CertificateVerification() {
       {/* Success Badge */}
       <div className="flex items-center gap-2 text-emerald-600">
         <CheckCircle2 size={16} />
-        <span className="text-[10px] font-black uppercase tracking-widest">Valid Credential</span>
+        <span className="text-[10px] font-black uppercase tracking-widest">{result?.validity}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-4 text-[11px]">
+        <div>
+          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Issue date</p>
+          <p className="font-bold text-[oklch(25%_0.08_260)]">{result?.issuedAt ? new Date(result.issuedAt).toLocaleDateString() : "-"}</p>
+        </div>
+        <div>
+          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Code</p>
+          <p className="font-mono font-bold text-[oklch(25%_0.08_260)] break-all">{result?.code}</p>
+        </div>
       </div>
 
       {/* Info Grid */}
       <div className="grid grid-cols-2 gap-4 text-[11px] border-b border-emerald-100/50 pb-4">
         <div>
           <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Student</p>
-          <p className="font-bold text-[oklch(25%_0.08_260)] uppercase leading-tight">{result?.student_name}</p>
+          <p className="font-bold text-[oklch(25%_0.08_260)] uppercase leading-tight">{result?.holderName}</p>
         </div>
         <div>
           <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Program</p>
-          <p className="font-bold text-[oklch(25%_0.08_260)] leading-tight">{result?.course_title}</p>
+          <p className="font-bold text-[oklch(25%_0.08_260)] leading-tight">{result?.purpose}</p>
         </div>
       </div>
 
       {/* 📥 زرار التحميل الجديد */}
-      {result?.certificate_url && (
+      {result?.assetUrl && (
         <motion.a 
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
-          href={result.certificate_url} 
+          href={result.assetUrl} 
           target="_blank" 
           rel="noopener noreferrer"
           className="w-full bg-emerald-500 text-white py-3 rounded-xl font-black uppercase tracking-[0.2em] text-[9px] flex items-center justify-center gap-3 hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20"

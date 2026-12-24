@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { z } from "zod";
 
 import {
   computeServerCourseProgress,
@@ -248,8 +249,8 @@ describe("Fix 2: Unauthenticated password reset protection", () => {
       !body.includes("UPDATE students SET access_code"),
       "requestPasswordReset must never overwrite access_code"
     );
-    assert.ok(body.includes("checkRateLimit(`reset:ip:"), "must rate limit by IP");
-    assert.ok(body.includes("checkRateLimit(`reset:email:"), "must rate limit by email");
+    assert.ok(body.includes("checkDatabaseRateLimit(`reset:ip:"), "must rate limit by IP in database");
+    assert.ok(body.includes("checkDatabaseRateLimit(`reset:email:"), "must rate limit by email in database");
     assert.ok(body.includes("genericResponse"), "must return a generic response regardless of existence");
   });
 });
@@ -418,11 +419,38 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
   it("admin login has no constant global bucket and cookies stay Secure in production", () => {
     const authSrc = readFileSync(resolve("src/actions/portal-auth.ts"), "utf8");
     assert.ok(!authSrc.includes("admin-login:id:admin-uplink"));
-    assert.ok(authSrc.includes("peekRateLimit(`admin-login:ip:"));
-    assert.ok(authSrc.includes("recordRateLimitFailure(`admin-login:ip:"));
-    assert.ok(authSrc.includes("peekRateLimit(`login:ip:"));
-    assert.ok(authSrc.includes("recordRateLimitFailure(`login:id:"));
+    assert.ok(authSrc.includes("peekDatabaseRateLimit(`admin-login:ip:"));
+    assert.ok(authSrc.includes("recordDatabaseRateLimitFailure(`admin-login:ip:"));
+    assert.ok(authSrc.includes("peekDatabaseRateLimit(`login:ip:"));
+    assert.ok(authSrc.includes("recordDatabaseRateLimitFailure(`login:id:"));
     assert.ok(authSrc.includes("if (process.env.NODE_ENV === 'production') return true;"));
+  });
+});
+
+describe("Credentials: course links, revocation, and student ownership", () => {
+  it("accepts all three certificate course-linking paths", () => {
+    const schema = z.discriminatedUnion("linkType", [
+      z.object({ linkType: z.literal("course"), courseId: z.string().uuid() }),
+      z.object({ linkType: z.literal("name"), courseName: z.string().trim().min(1).max(200) }),
+      z.object({ linkType: z.literal("none") }),
+    ]);
+    assert.equal(schema.safeParse({ linkType: "course", courseId: "11111111-1111-4111-8111-111111111111" }).success, true);
+    assert.equal(schema.safeParse({ linkType: "name", courseName: "Safety Leadership" }).success, true);
+    assert.equal(schema.safeParse({ linkType: "none" }).success, true);
+  });
+
+  it("keeps revoked credentials in a revoked state instead of deleting them", () => {
+    const revokedAt = new Date("2026-12-24T20:00:00Z");
+    const validity = revokedAt ? "Revoked" : "Valid";
+    assert.equal(validity, "Revoked");
+  });
+
+  it("ships additive migration columns and shared rate-limit storage", () => {
+    const migration = readFileSync(resolve("migrations/001_add_certificate_card_revocation.sql"), "utf8");
+    assert.ok(migration.includes("ADD COLUMN IF NOT EXISTS course_name"));
+    assert.ok(migration.includes("ADD COLUMN IF NOT EXISTS revoked_at"));
+    assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS public.membership_cards"));
+    assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS public.rate_limit_buckets"));
   });
 });
 

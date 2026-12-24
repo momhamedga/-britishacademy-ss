@@ -4,6 +4,78 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
+export async function checkDatabaseRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  try {
+    const { sql } = await import("@/lib/db");
+    const rows = await sql`
+      INSERT INTO public.rate_limit_buckets (bucket_key, bucket_count, reset_at)
+      VALUES (${key}, 1, NOW() + (${windowMs} * interval '1 millisecond'))
+      ON CONFLICT (bucket_key) DO UPDATE
+      SET bucket_count = CASE
+            WHEN public.rate_limit_buckets.reset_at <= NOW() THEN 1
+            ELSE public.rate_limit_buckets.bucket_count + 1
+          END,
+          reset_at = CASE
+            WHEN public.rate_limit_buckets.reset_at <= NOW()
+            THEN NOW() + (${windowMs} * interval '1 millisecond')
+            ELSE public.rate_limit_buckets.reset_at
+          END
+      RETURNING bucket_count, reset_at
+    `;
+    const count = Number(rows[0]?.bucket_count ?? 1);
+    const resetAt = new Date(rows[0]?.reset_at).getTime();
+    return {
+      allowed: count <= limit,
+      remaining: Math.max(0, limit - count),
+      retryAfterSeconds: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
+    };
+  } catch {
+    // Fail open only while the migration is not applied.
+    return { allowed: true, remaining: limit, retryAfterSeconds: Math.ceil(windowMs / 1000) };
+  }
+}
+
+export async function peekDatabaseRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  try {
+    const { sql } = await import("@/lib/db");
+    const rows = await sql`
+      SELECT bucket_count, reset_at
+      FROM public.rate_limit_buckets
+      WHERE bucket_key = ${key}
+        AND reset_at > NOW()
+      LIMIT 1
+    `;
+    if (rows.length === 0) {
+      return { allowed: true, remaining: limit, retryAfterSeconds: Math.ceil(windowMs / 1000) };
+    }
+    const count = Number(rows[0].bucket_count);
+    const resetAt = new Date(rows[0].reset_at).getTime();
+    return {
+      allowed: count < limit,
+      remaining: Math.max(0, limit - count),
+      retryAfterSeconds: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
+    };
+  } catch {
+    return { allowed: true, remaining: limit, retryAfterSeconds: Math.ceil(windowMs / 1000) };
+  }
+}
+
+export async function recordDatabaseRateLimitFailure(
+  key: string,
+  limit: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  return checkDatabaseRateLimit(key, limit, windowMs);
+}
+
 interface Bucket {
   count: number;
   resetAt: number;

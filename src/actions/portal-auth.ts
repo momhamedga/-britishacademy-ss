@@ -18,7 +18,7 @@ import {
 } from '@/lib/session';
 import { hashPassword, verifyPassword, isLegacyPlaintext } from '@/lib/password';
 import { escapeHtml, getSafeRedirectPath } from '@/lib/security';
-import { checkRateLimit, peekRateLimit, recordRateLimitFailure, getClientIpFromHeaders } from '@/lib/rate-limit';
+import { checkDatabaseRateLimit, peekDatabaseRateLimit, recordDatabaseRateLimitFailure, getClientIpFromHeaders } from '@/lib/rate-limit';
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_IP_LIMIT = 20;
@@ -59,12 +59,12 @@ export async function loginToPortal(prevState: unknown, formData: FormData) {
   const normalizedStudentId = validated.data.studentId.trim().toUpperCase();
 
   // Check without incrementing so successful logins are never counted against the user.
-  const ipLimit = peekRateLimit(`login:ip:${clientIp}`, LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+  const ipLimit = await peekDatabaseRateLimit(`login:ip:${clientIp}`, LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!ipLimit.allowed) {
     return { error: `Too many login attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
   }
 
-  const idLimit = peekRateLimit(`login:id:${normalizedStudentId}`, LOGIN_ID_LIMIT, RATE_LIMIT_WINDOW_MS);
+  const idLimit = await peekDatabaseRateLimit(`login:id:${normalizedStudentId}`, LOGIN_ID_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!idLimit.allowed) {
     return { error: `Too many login attempts. Please wait ${idLimit.retryAfterSeconds} seconds and try again.` };
   }
@@ -82,8 +82,8 @@ export async function loginToPortal(prevState: unknown, formData: FormData) {
     const student = students[0];
 
     if (!student || !verifyPassword(validated.data.accessCode, student.access_code)) {
-      recordRateLimitFailure(`login:ip:${clientIp}`, LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
-      recordRateLimitFailure(`login:id:${normalizedStudentId}`, LOGIN_ID_LIMIT, RATE_LIMIT_WINDOW_MS);
+      await recordDatabaseRateLimitFailure(`login:ip:${clientIp}`, LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+      await recordDatabaseRateLimitFailure(`login:id:${normalizedStudentId}`, LOGIN_ID_LIMIT, RATE_LIMIT_WINDOW_MS);
       return { error: "ACCESS DENIED: IDENTITY NOT RECOGNIZED" };
     }
 
@@ -153,7 +153,7 @@ export async function requestPasswordReset(
   const parsedEmail = z.string().email().safeParse(rawEmail);
 
   const clientIp = getClientIpFromHeaders(await headers());
-  const ipLimit = checkRateLimit(`reset:ip:${clientIp}`, RESET_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+  const ipLimit = await checkDatabaseRateLimit(`reset:ip:${clientIp}`, RESET_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!ipLimit.allowed) {
     return { error: `Too many recovery attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
   }
@@ -163,7 +163,7 @@ export async function requestPasswordReset(
   }
 
   const email = parsedEmail.data;
-  const emailLimit = checkRateLimit(`reset:email:${email}`, RESET_EMAIL_LIMIT, RATE_LIMIT_WINDOW_MS);
+  const emailLimit = await checkDatabaseRateLimit(`reset:email:${email}`, RESET_EMAIL_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!emailLimit.allowed) {
     return { error: `Too many recovery attempts. Please wait ${emailLimit.retryAfterSeconds} seconds and try again.` };
   }
@@ -231,12 +231,12 @@ export async function registerStudent(prevState: unknown, formData: FormData) {
     const clientIp = getClientIpFromHeaders(await headers());
     const normalizedEmail = email.trim().toLowerCase();
 
-    const ipLimit = checkRateLimit(`register:ip:${clientIp}`, REGISTER_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+    const ipLimit = await checkDatabaseRateLimit(`register:ip:${clientIp}`, REGISTER_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
     if (!ipLimit.allowed) {
       return { error: `Too many registration attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
     }
 
-    const emailLimit = checkRateLimit(`register:email:${normalizedEmail}`, REGISTER_EMAIL_LIMIT, RATE_LIMIT_WINDOW_MS);
+    const emailLimit = await checkDatabaseRateLimit(`register:email:${normalizedEmail}`, REGISTER_EMAIL_LIMIT, RATE_LIMIT_WINDOW_MS);
     if (!emailLimit.allowed) {
       return { error: `Too many registration attempts. Please wait ${emailLimit.retryAfterSeconds} seconds and try again.` };
     }
@@ -294,7 +294,7 @@ export async function verifyAdminUplink(password: string) {
   try {
     const clientIp = getClientIpFromHeaders(await headers());
     // Key admin login on IP only, and count failed attempts only (never successful ones).
-    const ipLimit = peekRateLimit(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+    const ipLimit = await peekDatabaseRateLimit(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
     if (!ipLimit.allowed) {
       return { success: false, error: `Too many admin login attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
     }
@@ -326,7 +326,7 @@ export async function verifyAdminUplink(password: string) {
       return { success: true };
     }
 
-    recordRateLimitFailure(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+    await recordDatabaseRateLimitFailure(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
     return { success: false, error: "INVALID_ENCRYPTION_KEY" };
   } catch (err) {
     console.error("🔴 verifyAdminUplink Failed:", err);
