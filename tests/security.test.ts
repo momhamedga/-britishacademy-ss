@@ -11,7 +11,7 @@ import {
   parseStoredCompletedLessons,
   type LessonRecord,
 } from "../src/lib/progress.ts";
-import { escapeHtml, getSafeVideoEmbedUrl } from "../src/lib/security.ts";
+import { escapeHtml, getSafeRedirectPath, getSafeVideoEmbedUrl } from "../src/lib/security.ts";
 import {
   checkRateLimit,
   getClientIpFromHeaders,
@@ -255,6 +255,17 @@ describe("Fix 2: Unauthenticated password reset protection", () => {
 });
 
 describe("Fix 3: HTML escaping and video embed URL normalization", () => {
+  it("returns only safe internal redirect paths", () => {
+    assert.equal(getSafeRedirectPath("/dashboard"), "/dashboard");
+    assert.equal(getSafeRedirectPath("//attacker.example"), "/");
+    assert.equal(getSafeRedirectPath("/\\attacker.example"), "/");
+    assert.equal(getSafeRedirectPath("/%5Cattacker.example"), "/");
+    assert.equal(getSafeRedirectPath("/%5cattacker.example"), "/");
+    assert.equal(getSafeRedirectPath("https://attacker.example"), "/");
+    assert.equal(getSafeRedirectPath("/%2f%2fattacker.example"), "/");
+    assert.equal(getSafeRedirectPath("javascript:alert(1)"), "/");
+  });
+
   it("escapes HTML special characters in contact email fields", () => {
     const payload = `<script>alert("xss" & 'evil')</script>`;
     assert.equal(
@@ -493,7 +504,7 @@ describe("Phase 2: Dead-end routes, assets, atomic save, and zod declaration", (
     const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
       dependencies?: Record<string, string>;
     };
-    assert.equal(pkg.dependencies?.zod, "4.3.6");
+    assert.equal(pkg.dependencies?.zod, "4.6.7");
   });
 });
 

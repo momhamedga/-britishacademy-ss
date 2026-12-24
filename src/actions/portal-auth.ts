@@ -17,7 +17,7 @@ import {
   getCurrentStudentId,
 } from '@/lib/session';
 import { hashPassword, verifyPassword, isLegacyPlaintext } from '@/lib/password';
-import { escapeHtml } from '@/lib/security';
+import { escapeHtml, getSafeRedirectPath } from '@/lib/security';
 import { checkRateLimit, peekRateLimit, recordRateLimitFailure, getClientIpFromHeaders } from '@/lib/rate-limit';
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -28,10 +28,6 @@ const REGISTER_IP_LIMIT = 5;
 const REGISTER_EMAIL_LIMIT = 3;
 const RESET_IP_LIMIT = 5;
 const RESET_EMAIL_LIMIT = 3;
-
-function isSafeRelativePath(path: string): boolean {
-  return path.startsWith('/') && !path.startsWith('//') && !path.includes('://');
-}
 
 async function isHttpsRequest(): Promise<boolean> {
   // Always mark cookies Secure in production regardless of client-supplied headers.
@@ -280,7 +276,7 @@ export async function registerStudent(prevState: unknown, formData: FormData) {
 
   revalidatePath('/');
   // 🛡️ منع Open Redirect: نقبل مسارات داخلية فقط
-  redirect(isSafeRelativePath(callbackUrl) ? callbackUrl : '/dashboard');
+  redirect(getSafeRedirectPath(callbackUrl));
 }
 
 /**
