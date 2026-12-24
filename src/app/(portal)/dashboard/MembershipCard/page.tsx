@@ -30,9 +30,16 @@ async function getMembershipProfileData() {
     try {
       const cardQuery = buildStudentMembershipCardQuery(studentId);
       const cardRows = await sql.query(cardQuery.text, cardQuery.params);
-      card = (cardRows[0] as unknown as StudentCard) ?? null;
+      const selectedCard = cardRows[0] as unknown as StudentCard | undefined;
+      card = selectedCard
+        ? { ...selectedCard, card_url: selectedCard.revoked_at ? null : selectedCard.card_url }
+        : null;
     } catch {}
-    return { ...(rows[0] as unknown as MembershipProfile), card } as MembershipProfile & { card: typeof card };
+    return {
+      ...(rows[0] as unknown as MembershipProfile),
+      membership_card_url: card?.revoked_at ? undefined : (rows[0].membership_card_url as string | undefined),
+      card,
+    } as MembershipProfile & { card: typeof card };
   } catch (error) {
     console.error("🔴 Server Membership Fetch Failed:", error);
     return null;

@@ -565,6 +565,8 @@ describe("Credentials: course links, revocation, and student ownership", () => {
       "SELECT card_code, card_url, validity_end, issued_at, revoked_at FROM public.membership_cards WHERE student_id = $1::uuid ORDER BY issued_at DESC LIMIT 1"
     );
     assert.deepEqual(membershipQuery.params, [studentId]);
+    const cardClientSource = readFileSync(resolve("src/app/(portal)/dashboard/MembershipCard/MembershipCardClient.tsx"), "utf8");
+    assert.match(cardClientSource, /profile\.card\?\.card_url \|\| profile\.membership_card_url/);
   });
 
   it("ships additive migration columns and shared rate-limit storage", () => {
