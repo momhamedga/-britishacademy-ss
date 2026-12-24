@@ -5,7 +5,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
-import { checkDatabaseRateLimit, getClientIpFromHeaders } from "@/lib/rate-limit";
+import { getClientIpFromHeaders, peekDatabaseRateLimit, recordDatabaseRateLimitFailure } from "@/lib/rate-limit";
 import { headers } from "next/headers";
 import { CourseLinkSchema } from "@/lib/credential-schemas";
 import { executeCredentialVerification, type CredentialVerificationRecord } from "@/lib/credential-verification";
@@ -202,7 +202,12 @@ export async function verifyCredentialAction(input: unknown) {
   try {
     const ip = getClientIpFromHeaders(await headers());
     return await executeCredentialVerification(parsed.data.code, {
-      checkLimit: () => checkDatabaseRateLimit(
+      peekLimit: () => peekDatabaseRateLimit(
+        `credential-verify:ip:${ip}`,
+        10,
+        15 * 60 * 1000
+      ),
+      recordFailure: () => recordDatabaseRateLimitFailure(
         `credential-verify:ip:${ip}`,
         10,
         15 * 60 * 1000
@@ -234,6 +239,6 @@ export async function verifyCredentialAction(input: unknown) {
     });
   } catch (error) {
     console.error("CREDENTIAL_VERIFY_FAILED", error);
-    return { success: false as const, kind: "invalid" as const, message: "System Error" };
+    return { success: false as const, kind: "system-error" as const, message: "We're having a temporary problem on our side. Please try again." };
   }
 }

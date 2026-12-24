@@ -12,7 +12,8 @@ export interface CredentialVerificationRecord {
 }
 
 export interface CredentialVerificationDependencies {
-  checkLimit: () => Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+  peekLimit: () => Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+  recordFailure: () => Promise<unknown>;
   findCertificate: (code: string) => Promise<CredentialVerificationRecord | null>;
   findMembershipCard: (code: string) => Promise<CredentialVerificationRecord | null>;
 }
@@ -21,7 +22,7 @@ export async function executeCredentialVerification(
   code: string,
   dependencies: CredentialVerificationDependencies
 ) {
-  const rateLimit = await dependencies.checkLimit();
+  const rateLimit = await dependencies.peekLimit();
   if (!rateLimit.allowed) {
     return {
       success: false as const,
@@ -36,6 +37,7 @@ export async function executeCredentialVerification(
   const card = await dependencies.findMembershipCard(code);
   if (card) return createVerifiedCredential("membership-card", card);
 
+  await dependencies.recordFailure();
   return { success: false as const, kind: "invalid" as const, message: "Invalid Code" };
 }
 

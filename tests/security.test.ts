@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { CourseLinkSchema } from "../src/lib/credential-schemas.ts";
 import { executeCredentialVerification } from "../src/lib/credential-verification.ts";
+import { buildStudentCertificatesQuery, buildStudentProfileQuery } from "../src/lib/student-queries.ts";
 
 import {
   computeServerCourseProgress,
@@ -19,7 +20,9 @@ import {
   getClientIpFromHeaders,
   getRateLimitBucketCount,
   checkDatabaseRateLimit,
+  peekDatabaseRateLimit,
   peekRateLimit,
+  recordDatabaseRateLimitFailure,
   recordRateLimitFailure,
   resetRateLimitStore,
 } from "../src/lib/rate-limit.ts";
@@ -417,9 +420,24 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
     assert.equal(third.allowed, false);
   });
 
+  it("blocks repeated login and admin-login attempts when database peek and record fail", async () => {
+    const databaseFailure = async () => {
+      throw new Error("database unavailable");
+    };
+    for (const key of ["login:ip:test", "login:id:test", "admin-login:ip:test"]) {
+      resetRateLimitStore();
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        assert.equal((await peekDatabaseRateLimit(key, 3, 60_000, databaseFailure)).allowed, true);
+        await recordDatabaseRateLimitFailure(key, 3, 60_000, databaseFailure);
+      }
+      assert.equal((await peekDatabaseRateLimit(key, 3, 60_000, databaseFailure)).allowed, false);
+    }
+  });
+
   it("returns an explicit rate-limited result for repeated credential verification attempts", async () => {
     const response = await executeCredentialVerification("BA-CERT-OLD-CODE", {
-      checkLimit: async () => ({ allowed: false, retryAfterSeconds: 42 }),
+      peekLimit: async () => ({ allowed: false, retryAfterSeconds: 42 }),
+      recordFailure: async () => assert.fail("A rate-limited request must not record a failure"),
       findCertificate: async () => {
         assert.fail("A limited request must not query certificate records");
       },
@@ -432,6 +450,28 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
       kind: "rate-limited",
       message: "Too many attempts. Please try again in 42 seconds.",
     });
+  });
+
+  it("does not consume verification attempts for successful credential checks", async () => {
+    let recordedFailures = 0;
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      const result = await executeCredentialVerification("BA-CERT-VALID", {
+        peekLimit: async () => ({ allowed: recordedFailures < 10, retryAfterSeconds: 60 }),
+        recordFailure: async () => {
+          recordedFailures += 1;
+        },
+        findCertificate: async () => ({
+          certificate_code: "BA-CERT-VALID",
+          issued_at: "2026-12-24T20:00:00Z",
+          revoked_at: null,
+          course_name: "Safety Leadership",
+          holder_name: "Student",
+        }),
+        findMembershipCard: async () => null,
+      });
+      assert.equal(result.success, true);
+    }
+    assert.equal(recordedFailures, 0);
   });
 
   it("prefers x-real-ip and uses the last x-forwarded-for entry so rotating the first XFF entry has no effect", () => {
@@ -467,7 +507,8 @@ describe("Credentials: course links, revocation, and student ownership", () => {
 
   it("verification marks revoked records and withholds their file URLs", async () => {
     const revokedCertificate = await executeCredentialVerification("BA-CERT-REVOKED", {
-      checkLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      peekLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      recordFailure: async () => assert.fail("Successful verifications must not record a failure"),
       findCertificate: async () => ({
         certificate_code: "BA-CERT-REVOKED",
         issued_at: "2026-12-24T20:00:00Z",
@@ -479,7 +520,8 @@ describe("Credentials: course links, revocation, and student ownership", () => {
       findMembershipCard: async () => null,
     });
     const revokedCard = await executeCredentialVerification("BA-CARD-REVOKED", {
-      checkLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      peekLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      recordFailure: async () => assert.fail("Successful verifications must not record a failure"),
       findCertificate: async () => null,
       findMembershipCard: async () => ({
         card_code: "BA-CARD-REVOKED",
@@ -496,6 +538,23 @@ describe("Credentials: course links, revocation, and student ownership", () => {
         assert.equal(verification.assetUrl, null);
       }
     }
+  });
+
+  it("emits exact student-scoped SQL and bound IDs for owned credential reads", () => {
+    const studentId = "11111111-1111-4111-8111-111111111111";
+    const profileQuery = buildStudentProfileQuery(studentId);
+    assert.equal(
+      profileQuery.text.replace(/\s+/g, " ").trim(),
+      "SELECT id, student_id, name, email, rank, membership_card_url, created_at FROM public.students WHERE id = $1::uuid LIMIT 1"
+    );
+    assert.deepEqual(profileQuery.params, [studentId]);
+
+    const certificateQuery = buildStudentCertificatesQuery(studentId);
+    assert.equal(
+      certificateQuery.text.replace(/\s+/g, " ").trim(),
+      "SELECT c.title, c.category, cert.certificate_code, COALESCE(cert.certificate_url, c.certificate_template_url) as certificate_url, cert.issued_at FROM public.certificates cert JOIN public.courses c ON cert.course_id::text = c.id::text WHERE cert.student_id = $1::uuid ORDER BY cert.issued_at DESC"
+    );
+    assert.deepEqual(certificateQuery.params, [studentId]);
   });
 
   it("ships additive migration columns and shared rate-limit storage", () => {

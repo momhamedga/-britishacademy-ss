@@ -8,6 +8,7 @@ import type { StudentCertificate } from '@/types';
 
 export default function CertificatesList() {
   const [certs, setCerts] = useState<StudentCertificate[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -15,6 +16,8 @@ export default function CertificatesList() {
       const res = await getStudentCertificates();
       if (res.success && res.data) {
         setCerts(res.data);
+      } else {
+        setLoadFailed(true);
       }
     });
   }, []);
@@ -23,6 +26,17 @@ export default function CertificatesList() {
     return (
       <div className="flex flex-col items-center justify-center py-20 opacity-40">
         <span className="text-[10px] font-black uppercase tracking-[0.4em] text-gold animate-pulse">Syncing Ledger Vectors...</span>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="max-w-md mx-auto text-center p-10 rounded-4xl bg-white/2 border border-white/5 space-y-2">
+        <h3 className="text-sm font-black uppercase tracking-wider text-slate-400">Certificates could not be loaded</h3>
+        <p className="text-slate-500 text-[10px] uppercase font-bold tracking-widest leading-relaxed">
+          Please try again.
+        </p>
       </div>
     );
   }

@@ -18,7 +18,7 @@ interface CertificateResult {
 
 export default function CertificateVerification() {
   const [code, setCode] = useState("");
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error' | 'rate-limited'>('idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error' | 'rate-limited' | 'system-error'>('idle');
   const [result, setResult] = useState<CertificateResult | null>(null);
 
   const handleVerify = async () => {
@@ -40,7 +40,7 @@ export default function CertificateVerification() {
       });
       setStatus('success');
     } else {
-      setStatus(response.kind === "rate-limited" ? "rate-limited" : "error");
+      setStatus(response.kind === "rate-limited" || response.kind === "system-error" ? response.kind : "error");
     }
   };
 
@@ -159,7 +159,7 @@ export default function CertificateVerification() {
     </motion.div>
   )}
 
-  {(status === 'error' || status === 'rate-limited') && (
+  {(status === 'error' || status === 'rate-limited' || status === 'system-error') && (
     <motion.div 
       initial={{ opacity: 0, scale: 0.9 }} 
       animate={{ opacity: 1, scale: 1 }}
@@ -167,7 +167,11 @@ export default function CertificateVerification() {
     >
       <XCircle size={16} />
       <span className="text-[10px] font-black uppercase tracking-widest">
-        {status === "rate-limited" ? "Too many attempts. Please try again shortly." : "Invalid Certificate Code"}
+        {status === "rate-limited"
+          ? "Too many attempts. Please try again shortly."
+          : status === "system-error"
+            ? "We're having a temporary problem on our side. Please try again."
+            : "Invalid Certificate Code"}
       </span>
     </motion.div>
   )}
