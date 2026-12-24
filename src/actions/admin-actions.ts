@@ -254,13 +254,10 @@ export async function updateStudentMembershipCard(formData: FormData) {
       return { success: false, error: "AWAITING_CARD_ASSET_INPUT" };
     }
 
-    // 🎯 لقط الـ UUID النظيف للطالب المطابق
-    const safeVector = incomingId.length > 5 ? incomingId.substring(1) : incomingId;
     const studentRow = await sql`
       SELECT id FROM public.students 
       WHERE id::text = ${incomingId}
          OR student_id = ${incomingId}
-         OR student_id LIKE ${'%' + safeVector}
       LIMIT 1
     `;
 

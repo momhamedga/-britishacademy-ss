@@ -18,7 +18,7 @@ interface CertificateResult {
 
 export default function CertificateVerification() {
   const [code, setCode] = useState("");
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error' | 'rate-limited'>('idle');
   const [result, setResult] = useState<CertificateResult | null>(null);
 
   const handleVerify = async () => {
@@ -40,7 +40,7 @@ export default function CertificateVerification() {
       });
       setStatus('success');
     } else {
-      setStatus('error');
+      setStatus(response.kind === "rate-limited" ? "rate-limited" : "error");
     }
   };
 
@@ -159,14 +159,16 @@ export default function CertificateVerification() {
     </motion.div>
   )}
 
-  {status === 'error' && (
+  {(status === 'error' || status === 'rate-limited') && (
     <motion.div 
       initial={{ opacity: 0, scale: 0.9 }} 
       animate={{ opacity: 1, scale: 1 }}
       className="p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3 text-red-600"
     >
       <XCircle size={16} />
-      <span className="text-[10px] font-black uppercase tracking-widest">Invalid Certificate Code</span>
+      <span className="text-[10px] font-black uppercase tracking-widest">
+        {status === "rate-limited" ? "Too many attempts. Please try again shortly." : "Invalid Certificate Code"}
+      </span>
     </motion.div>
   )}
 </AnimatePresence>

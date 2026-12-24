@@ -5,12 +5,10 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
-
-const CourseLinkSchema = z.discriminatedUnion("linkType", [
-  z.object({ linkType: z.literal("course"), courseId: z.string().uuid() }),
-  z.object({ linkType: z.literal("name"), courseName: z.string().trim().min(1).max(200) }),
-  z.object({ linkType: z.literal("none") }),
-]);
+import { checkDatabaseRateLimit, getClientIpFromHeaders } from "@/lib/rate-limit";
+import { headers } from "next/headers";
+import { CourseLinkSchema } from "@/lib/credential-schemas";
+import { executeCredentialVerification, type CredentialVerificationRecord } from "@/lib/credential-verification";
 
 const IssueCertificateSchema = z.object({
   studentId: z.string().uuid(),
@@ -197,94 +195,45 @@ export async function searchStudentsForCredentials(input: unknown) {
   }
 }
 
-export async function getAdminCredentials() {
-  if (!(await isAdminAuthorized())) return { success: false, certificates: [], cards: [] };
-  try {
-    const [certificates, cards] = await Promise.all([
-      sql`
-        SELECT cert.id::text AS id, cert.student_id::text AS student_id,
-               s.name AS student_name, s.student_id AS student_number,
-               cert.course_id::text AS course_id, cert.course_name,
-               cert.certificate_code, cert.certificate_url, cert.issued_at,
-               cert.revoked_at, cert.revoked_reason
-        FROM public.certificates cert
-        JOIN public.students s ON s.id = cert.student_id
-        LEFT JOIN public.courses c ON c.id = cert.course_id
-        ORDER BY cert.issued_at DESC
-      `,
-      sql`
-        SELECT mc.id::text AS id, mc.student_id::text AS student_id,
-               s.name AS student_name, s.student_id AS student_number,
-               mc.card_code, mc.card_url, mc.validity_end, mc.issued_at,
-               mc.revoked_at, mc.revoked_reason
-        FROM public.membership_cards mc
-        JOIN public.students s ON s.id = mc.student_id
-        ORDER BY mc.issued_at DESC
-      `,
-    ]);
-    return { success: true, certificates, cards };
-  } catch (error) {
-    console.error("ADMIN_CREDENTIALS_FETCH_FAILED", error);
-    return { success: false, certificates: [], cards: [] };
-  }
-}
-
 export async function verifyCredentialAction(input: unknown) {
   const parsed = VerifyCodeSchema.safeParse(input);
-  if (!parsed.success) return { success: false, kind: "invalid", message: "Invalid Code" };
+  if (!parsed.success) return { success: false as const, kind: "invalid" as const, message: "Invalid Code" };
 
   try {
-    const certRows = await sql`
-      SELECT cert.certificate_code, cert.issued_at, cert.revoked_at,
-             cert.course_name, c.title AS course_title, cert.certificate_url,
-             s.name AS holder_name
-      FROM public.certificates cert
-      JOIN public.students s ON s.id = cert.student_id
-      LEFT JOIN public.courses c ON c.id = cert.course_id
-      WHERE cert.certificate_code = ${parsed.data.code}
-      LIMIT 1
-    `;
-    if (certRows.length > 0) {
-      const row = certRows[0];
-      return {
-        success: true,
-        kind: "certificate",
-        revoked: Boolean(row.revoked_at),
-        holderName: row.holder_name,
-        purpose: row.course_name || row.course_title || "Certificate",
-        issuedAt: row.issued_at,
-        validity: row.revoked_at ? "Revoked" : "Valid",
-        code: row.certificate_code,
-        assetUrl: row.certificate_url,
-      };
-    }
-
-    const cardRows = await sql`
-      SELECT mc.card_code, mc.issued_at, mc.validity_end, mc.revoked_at,
-             mc.card_url, s.name AS holder_name
-      FROM public.membership_cards mc
-      JOIN public.students s ON s.id = mc.student_id
-      WHERE mc.card_code = ${parsed.data.code}
-      LIMIT 1
-    `;
-    if (cardRows.length === 0) return { success: false, kind: "invalid", message: "Invalid Code" };
-    const row = cardRows[0];
-    const expired = row.validity_end
-      ? new Date(`${row.validity_end}T23:59:59Z`).getTime() < Date.now()
-      : false;
-    return {
-      success: true,
-      kind: "membership-card",
-      revoked: Boolean(row.revoked_at),
-      holderName: row.holder_name,
-      purpose: "Membership Card",
-      issuedAt: row.issued_at,
-      validity: row.revoked_at ? "Revoked" : expired ? "Expired" : "Valid",
-      code: row.card_code,
-      assetUrl: row.card_url,
-    };
+    const ip = getClientIpFromHeaders(await headers());
+    return await executeCredentialVerification(parsed.data.code, {
+      checkLimit: () => checkDatabaseRateLimit(
+        `credential-verify:ip:${ip}`,
+        10,
+        15 * 60 * 1000
+      ),
+      findCertificate: async (code) => {
+        const rows = await sql`
+          SELECT cert.certificate_code, cert.issued_at, cert.revoked_at,
+                 cert.course_name, c.title AS course_title, cert.certificate_url,
+                 s.name AS holder_name
+          FROM public.certificates cert
+          JOIN public.students s ON s.id = cert.student_id
+          LEFT JOIN public.courses c ON c.id = cert.course_id
+          WHERE cert.certificate_code = ${code}
+          LIMIT 1
+        `;
+        return (rows[0] as CredentialVerificationRecord | undefined) ?? null;
+      },
+      findMembershipCard: async (code) => {
+        const rows = await sql`
+          SELECT mc.card_code, mc.issued_at, mc.validity_end, mc.revoked_at,
+                 mc.card_url, s.name AS holder_name
+          FROM public.membership_cards mc
+          JOIN public.students s ON s.id = mc.student_id
+          WHERE mc.card_code = ${code}
+          LIMIT 1
+        `;
+        return (rows[0] as CredentialVerificationRecord | undefined) ?? null;
+      },
+    });
   } catch (error) {
     console.error("CREDENTIAL_VERIFY_FAILED", error);
-    return { success: false, kind: "invalid", message: "System Error" };
+    return { success: false as const, kind: "invalid" as const, message: "System Error" };
   }
 }

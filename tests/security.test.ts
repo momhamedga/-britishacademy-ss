@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
-import { z } from "zod";
+import { CourseLinkSchema } from "../src/lib/credential-schemas.ts";
+import { executeCredentialVerification } from "../src/lib/credential-verification.ts";
 
 import {
   computeServerCourseProgress,
@@ -17,6 +18,7 @@ import {
   checkRateLimit,
   getClientIpFromHeaders,
   getRateLimitBucketCount,
+  checkDatabaseRateLimit,
   peekRateLimit,
   recordRateLimitFailure,
   resetRateLimitStore,
@@ -403,6 +405,35 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
     assert.ok(getRateLimitBucketCount() <= 10);
   });
 
+  it("falls back to the in-memory limiter and blocks repeated attempts when the database fails", async () => {
+    const databaseFailure = async () => {
+      throw new Error("database unavailable");
+    };
+    const first = await checkDatabaseRateLimit("db-failure:test", 2, 60_000, databaseFailure);
+    const second = await checkDatabaseRateLimit("db-failure:test", 2, 60_000, databaseFailure);
+    const third = await checkDatabaseRateLimit("db-failure:test", 2, 60_000, databaseFailure);
+    assert.equal(first.allowed, true);
+    assert.equal(second.allowed, true);
+    assert.equal(third.allowed, false);
+  });
+
+  it("returns an explicit rate-limited result for repeated credential verification attempts", async () => {
+    const response = await executeCredentialVerification("BA-CERT-OLD-CODE", {
+      checkLimit: async () => ({ allowed: false, retryAfterSeconds: 42 }),
+      findCertificate: async () => {
+        assert.fail("A limited request must not query certificate records");
+      },
+      findMembershipCard: async () => {
+        assert.fail("A limited request must not query membership-card records");
+      },
+    });
+    assert.deepEqual(response, {
+      success: false,
+      kind: "rate-limited",
+      message: "Too many attempts. Please try again in 42 seconds.",
+    });
+  });
+
   it("prefers x-real-ip and uses the last x-forwarded-for entry so rotating the first XFF entry has no effect", () => {
     const spoof1 = new Headers({ "x-forwarded-for": "198.51.100.1, 203.0.113.9" });
     const spoof2 = new Headers({ "x-forwarded-for": "198.51.100.2, 203.0.113.9" });
@@ -429,20 +460,42 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
 
 describe("Credentials: course links, revocation, and student ownership", () => {
   it("accepts all three certificate course-linking paths", () => {
-    const schema = z.discriminatedUnion("linkType", [
-      z.object({ linkType: z.literal("course"), courseId: z.string().uuid() }),
-      z.object({ linkType: z.literal("name"), courseName: z.string().trim().min(1).max(200) }),
-      z.object({ linkType: z.literal("none") }),
-    ]);
-    assert.equal(schema.safeParse({ linkType: "course", courseId: "11111111-1111-4111-8111-111111111111" }).success, true);
-    assert.equal(schema.safeParse({ linkType: "name", courseName: "Safety Leadership" }).success, true);
-    assert.equal(schema.safeParse({ linkType: "none" }).success, true);
+    assert.equal(CourseLinkSchema.safeParse({ linkType: "course", courseId: "11111111-1111-4111-8111-111111111111" }).success, true);
+    assert.equal(CourseLinkSchema.safeParse({ linkType: "name", courseName: "Safety Leadership" }).success, true);
+    assert.equal(CourseLinkSchema.safeParse({ linkType: "none" }).success, true);
   });
 
-  it("keeps revoked credentials in a revoked state instead of deleting them", () => {
-    const revokedAt = new Date("2026-12-24T20:00:00Z");
-    const validity = revokedAt ? "Revoked" : "Valid";
-    assert.equal(validity, "Revoked");
+  it("verification marks revoked records and withholds their file URLs", async () => {
+    const revokedCertificate = await executeCredentialVerification("BA-CERT-REVOKED", {
+      checkLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      findCertificate: async () => ({
+        certificate_code: "BA-CERT-REVOKED",
+        issued_at: "2026-12-24T20:00:00Z",
+        revoked_at: "2026-12-24T21:00:00Z",
+        course_name: "Safety Leadership",
+        certificate_url: "https://example.test/certificate.pdf",
+        holder_name: "Student",
+      }),
+      findMembershipCard: async () => null,
+    });
+    const revokedCard = await executeCredentialVerification("BA-CARD-REVOKED", {
+      checkLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      findCertificate: async () => null,
+      findMembershipCard: async () => ({
+        card_code: "BA-CARD-REVOKED",
+        issued_at: "2026-12-24T20:00:00Z",
+        revoked_at: "2026-12-24T21:00:00Z",
+        card_url: "https://example.test/card.png",
+        holder_name: "Student",
+      }),
+    });
+    for (const verification of [revokedCertificate, revokedCard]) {
+      assert.equal(verification.success, true);
+      if (verification.success) {
+        assert.equal(verification.validity, "Revoked");
+        assert.equal(verification.assetUrl, null);
+      }
+    }
   });
 
   it("ships additive migration columns and shared rate-limit storage", () => {
@@ -451,6 +504,18 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.ok(migration.includes("ADD COLUMN IF NOT EXISTS revoked_at"));
     assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS public.membership_cards"));
     assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS public.rate_limit_buckets"));
+    const instructions = readFileSync(resolve("migrations/README.md"), "utf8");
+    assert.ok(instructions.includes("before deploying"));
+    assert.ok(instructions.includes("SELECT certificate_code, count(*)"));
+  });
+
+  it("matches membership-card student identifiers exactly without suffix matching", () => {
+    const source = readFileSync(resolve("src/actions/admin-actions.ts"), "utf8");
+    const start = source.indexOf("export async function updateStudentMembershipCard");
+    const body = source.slice(start);
+    assert.ok(body.includes("student_id = ${incomingId}"));
+    assert.ok(!body.includes("incomingId.substring(1)"));
+    assert.ok(!body.includes("student_id LIKE"));
   });
 });
 
