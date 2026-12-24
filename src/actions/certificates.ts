@@ -20,3 +20,4 @@ export async function getStudentCertificates() {
     return { success: false, data: [] };
   }
 }
+
