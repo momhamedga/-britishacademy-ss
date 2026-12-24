@@ -6,7 +6,11 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { CourseLinkSchema } from "../src/lib/credential-schemas.ts";
 import { executeCredentialVerification } from "../src/lib/credential-verification.ts";
-import { buildStudentCertificatesQuery, buildStudentProfileQuery } from "../src/lib/student-queries.ts";
+import {
+  buildStudentCertificatesQuery,
+  buildStudentMembershipCardQuery,
+  buildStudentProfileQuery,
+} from "../src/lib/student-queries.ts";
 
 import {
   computeServerCourseProgress,
@@ -552,9 +556,15 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     const certificateQuery = buildStudentCertificatesQuery(studentId);
     assert.equal(
       certificateQuery.text.replace(/\s+/g, " ").trim(),
-      "SELECT c.title, c.category, cert.certificate_code, COALESCE(cert.certificate_url, c.certificate_template_url) as certificate_url, cert.issued_at FROM public.certificates cert JOIN public.courses c ON cert.course_id::text = c.id::text WHERE cert.student_id = $1::uuid ORDER BY cert.issued_at DESC"
+      "SELECT COALESCE(cert.course_name, c.title, 'Certificate') as title, COALESCE(c.category, 'Professional') as category, cert.certificate_code, CASE WHEN cert.revoked_at IS NULL THEN COALESCE(cert.certificate_url, c.certificate_template_url) ELSE NULL END as certificate_url, cert.issued_at, cert.revoked_at FROM public.certificates cert LEFT JOIN public.courses c ON cert.course_id::text = c.id::text WHERE cert.student_id = $1::uuid ORDER BY cert.issued_at DESC"
     );
     assert.deepEqual(certificateQuery.params, [studentId]);
+    const membershipQuery = buildStudentMembershipCardQuery(studentId);
+    assert.equal(
+      membershipQuery.text.replace(/\s+/g, " ").trim(),
+      "SELECT card_code, card_url, validity_end, issued_at, revoked_at FROM public.membership_cards WHERE student_id = $1::uuid ORDER BY issued_at DESC LIMIT 1"
+    );
+    assert.deepEqual(membershipQuery.params, [studentId]);
   });
 
   it("ships additive migration columns and shared rate-limit storage", () => {

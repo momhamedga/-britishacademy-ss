@@ -9,6 +9,13 @@ export interface MembershipProfile {
   rank: string;
   created_at?: string | Date;
   membership_card_url?: string;
+  card?: {
+    card_code: string;
+    card_url?: string | null;
+    validity_end?: string | null;
+    issued_at?: string | Date | null;
+    revoked_at?: string | Date | null;
+  } | null;
 }
 
 export default function MembershipCardClient({ profile }: { profile: MembershipProfile }) {
@@ -69,7 +76,7 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
               <span className="block text-[6px] font-black text-slate-500 uppercase tracking-widest mb-0.5">Issue Date</span>
               <span className="text-[9px] font-bold text-slate-300 tracking-wide flex items-center gap-1">
                 <Calendar size={8} className="text-gold/30" />
-                {profile.created_at ? new Date(profile.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }) : 'JUL 2026'}
+                {profile.card?.issued_at ? new Date(profile.card.issued_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }) : profile.created_at ? new Date(profile.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }) : 'PENDING'}
               </span>
             </div>
           </div>
@@ -77,12 +84,23 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
         </div>
       </motion.div>
 
+      {profile.card && (
+        <div className="text-center space-y-1">
+          <p className="text-[8px] font-black uppercase tracking-widest text-slate-500">
+            Verification code: <span className="font-mono text-gold">{profile.card.card_code}</span>
+          </p>
+          <p className="text-[8px] uppercase tracking-widest text-slate-500">
+            {profile.card.revoked_at ? "Revoked" : profile.card.validity_end ? `Valid until ${profile.card.validity_end}` : "No expiry"}
+          </p>
+        </div>
+      )}
+
       {/* 🎯 إدارة الأزرار الذكية التكتيكية بناءً على حالة الرفع */}
-      {profile.membership_card_url ? (
+      {(profile.card?.card_url || profile.membership_card_url) ? (
         <div className="grid grid-cols-2 gap-3 mt-3 w-full">
           {/* 👁️ زر عرض واستعراض بطاقة العضوية */}
           <a 
-            href={profile.membership_card_url} 
+            href={profile.card?.card_url || profile.membership_card_url} 
             target="_blank"
             rel="noopener noreferrer"
             className="w-full py-3 bg-white/2 border border-white/10 hover:border-white/30 rounded-xl font-black text-[10px] uppercase tracking-widest text-white flex items-center justify-center gap-2 shadow-md transition-all active:scale-98"
@@ -93,7 +111,7 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
 
           {/* 📥 زر تحميل بطاقة العضوية فوراً */}
           <a 
-            href={profile.membership_card_url} 
+            href={profile.card?.card_url || profile.membership_card_url} 
             download={`membership-card-${profile.student_id}.jpg`}
             target="_blank"
             rel="noopener noreferrer"
