@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
 import { getCurrentStudentId } from "@/lib/session";
+import { buildStudentProfileQuery } from "@/lib/student-queries";
 import MembershipCardClient, { type MembershipProfile } from "./MembershipCardClient";
 
 /**
@@ -14,12 +15,8 @@ async function getMembershipProfileData() {
     const studentId = await getCurrentStudentId();
     if (!studentId) return null;
 
-    const rows = await sql`
-      SELECT id, student_id, name, email, rank, membership_card_url, created_at
-      FROM public.students
-      WHERE id = ${studentId}::uuid
-      LIMIT 1
-    `;
+    const query = buildStudentProfileQuery(studentId);
+    const rows = await sql.query(query.text, query.params);
 
     return rows.length > 0 ? (rows[0] as unknown as MembershipProfile) : null;
   } catch (error) {

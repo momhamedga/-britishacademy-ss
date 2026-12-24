@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, BookOpen, LayoutDashboard, X } from "lucide-react";
+import { ArrowLeft, BookOpen, LayoutDashboard, Award, CreditCard, X } from "lucide-react";
 import BrandLockup from "../ui/BrandLockup";
 import {
   backdropVariants,
@@ -12,7 +12,7 @@ import {
   useBaReducedMotion,
 } from "../ui/motion";
 
-export type AdminSection = "dashboard" | "courses";
+export type AdminSection = "dashboard" | "courses" | "certificates" | "membership-cards";
 
 interface NavItem {
   id: AdminSection;
@@ -24,6 +24,8 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/admin", icon: LayoutDashboard },
   { id: "courses", label: "Courses", href: "/admin/courses", icon: BookOpen },
+  { id: "certificates", label: "Certificates", href: "/admin/certificates", icon: Award },
+  { id: "membership-cards", label: "Membership Cards", href: "/admin/membership-cards", icon: CreditCard },
 ];
 
 export interface SidebarProps {

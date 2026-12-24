@@ -1,6 +1,7 @@
 
 "use server"
 import { sql } from "@/lib/db";
+import { randomBytes } from "crypto";
 import { Course } from "@/types";
 import { revalidatePath } from "next/cache";
 import { getCurrentStudentId } from "@/lib/session";
@@ -220,7 +221,7 @@ export async function updateLessonProgress(
           LIMIT 1
         `;
         const certUrl = courseData[0]?.certificate_template_url || null;
-        const uniqueSerial = `BA-${Math.random().toString(36).substring(2, 7).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const uniqueSerial = `BA-CERT-${randomBytes(18).toString("base64url").toUpperCase()}`;
 
         await sql`
           INSERT INTO public.certificates (student_id, course_id, certificate_code, certificate_url, issued_at)

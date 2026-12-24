@@ -4,7 +4,7 @@ import { Resend } from 'resend';
 import { z } from 'zod';
 import { headers } from 'next/headers';
 import { escapeHtml } from '@/lib/security';
-import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import { checkDatabaseRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const CONTACT_IP_LIMIT = 5;
@@ -42,7 +42,7 @@ export async function sendContactEmail(formData: FormData) {
   const clientIp = getClientIpFromHeaders(await headers());
   const normalizedEmail = user_email.trim().toLowerCase();
 
-  const ipLimit = checkRateLimit(`contact:ip:${clientIp}`, CONTACT_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
+  const ipLimit = await checkDatabaseRateLimit(`contact:ip:${clientIp}`, CONTACT_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!ipLimit.allowed) {
     return {
       success: false,
@@ -50,7 +50,7 @@ export async function sendContactEmail(formData: FormData) {
     };
   }
 
-  const emailLimit = checkRateLimit(`contact:email:${normalizedEmail}`, CONTACT_EMAIL_LIMIT, RATE_LIMIT_WINDOW_MS);
+  const emailLimit = await checkDatabaseRateLimit(`contact:email:${normalizedEmail}`, CONTACT_EMAIL_LIMIT, RATE_LIMIT_WINDOW_MS);
   if (!emailLimit.allowed) {
     return {
       success: false,
