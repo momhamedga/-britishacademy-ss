@@ -93,4 +93,5 @@ export interface StudentCertificate {
   certificate_code: string; // من جدول الشهادات
   certificate_url?: string | null;
   issued_at: string | Date;      // من جدول الشهادات
+  revoked_at?: string | Date | null;
 }
