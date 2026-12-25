@@ -33,8 +33,25 @@ function hashDemoPassword(raw) {
   return `${salt}:${hash}`;
 }
 
+const ifEnabled = process.argv.includes("--if-enabled");
+const demoSeedFlag = process.env.DEMO_SEED?.trim() ?? "";
+
+if (ifEnabled && !demoSeedFlag) {
+  console.log("db:seed-demo skipped (DEMO_SEED is not set).");
+  process.exit(0);
+}
+
+if (process.env.VERCEL_ENV === "production") {
+  console.error("db:seed-demo refused: VERCEL_ENV is production. Demo data must never be seeded into production.");
+  process.exit(1);
+}
+
 const databaseUrl = loadDatabaseUrl();
 if (!databaseUrl) {
+  if (ifEnabled) {
+    console.log("db:seed-demo skipped (DATABASE_URL is not configured).");
+    process.exit(0);
+  }
   console.error("db:seed-demo failed: DATABASE_URL is missing from the environment and .env.local.");
   process.exit(1);
 }
@@ -49,18 +66,27 @@ const demoStudents = [
 ];
 
 const studentUuidByCode = new Map();
+let studentsCreated = 0;
+let studentsExisting = 0;
 
 for (const student of demoStudents) {
-  await sql`
+  const inserted = await sql`
     INSERT INTO public.students (student_id, name, email, access_code, rank, progress)
     VALUES (${student.student_id}, ${student.name}, ${student.email}, ${hashDemoPassword(`demo-${student.student_id}`)}, 'DEMO', 0)
     ON CONFLICT (student_id) DO NOTHING
+    RETURNING id::text AS id
   `;
-  const rows = await sql`
-    SELECT id::text AS id FROM public.students WHERE student_id = ${student.student_id} LIMIT 1
-  `;
-  if (rows[0]?.id) {
-    studentUuidByCode.set(student.student_id, String(rows[0].id));
+  if (inserted.length > 0 && inserted[0]?.id) {
+    studentsCreated += 1;
+    studentUuidByCode.set(student.student_id, String(inserted[0].id));
+  } else {
+    studentsExisting += 1;
+    const rows = await sql`
+      SELECT id::text AS id FROM public.students WHERE student_id = ${student.student_id} LIMIT 1
+    `;
+    if (rows[0]?.id) {
+      studentUuidByCode.set(student.student_id, String(rows[0].id));
+    }
   }
 }
 
@@ -106,9 +132,12 @@ const demoCertificates = [
   },
 ];
 
+let certificatesCreated = 0;
+let certificatesExisting = 0;
+
 for (const cert of demoCertificates) {
   if (!cert.studentId && !cert.holderName) continue;
-  await sql`
+  const inserted = await sql`
     INSERT INTO public.certificates
       (student_id, holder_name, course_id, course_name, certificate_code, certificate_url,
        holder_institution, trainer_name, hours, result, location, signature_name,
@@ -119,7 +148,10 @@ for (const cert of demoCertificates) {
        ${cert.signatureName}, ${cert.revoked ? new Date().toISOString() : null}::timestamptz,
        ${cert.revoked ? "[DEMO] Sample revoked certificate for design review" : null}, NOW())
     ON CONFLICT (certificate_code) DO NOTHING
+    RETURNING id::text AS id
   `;
+  if (inserted.length > 0) certificatesCreated += 1;
+  else certificatesExisting += 1;
 }
 
 const demoCards = [
@@ -155,9 +187,12 @@ const demoCards = [
   },
 ];
 
+let cardsCreated = 0;
+let cardsExisting = 0;
+
 for (const card of demoCards) {
   if (!card.studentId && !card.holderName) continue;
-  await sql`
+  const inserted = await sql`
     INSERT INTO public.membership_cards
       (student_id, holder_name, holder_institution, member_since,
        card_code, card_url, photo_url, validity_end, revoked_at, revoked_reason, issued_at)
@@ -167,7 +202,14 @@ for (const card of demoCards) {
        ${card.revoked ? new Date().toISOString() : null}::timestamptz,
        ${card.revoked ? "[DEMO] Sample revoked card for design review" : null}, NOW())
     ON CONFLICT (card_code) DO NOTHING
+    RETURNING id::text AS id
   `;
+  if (inserted.length > 0) cardsCreated += 1;
+  else cardsExisting += 1;
 }
 
-console.log("db:seed-demo complete (all rows prefixed with [DEMO] / DEMO-, idempotent, no real rows touched).");
+console.log(
+  `db:seed-demo complete: students ${studentsCreated} created (${studentsExisting} existing), ` +
+  `certificates ${certificatesCreated} created (${certificatesExisting} existing), ` +
+  `membership cards ${cardsCreated} created (${cardsExisting} existing).`
+);

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/migrate.mjs --if-configured && next build --webpack",
+    "build": "node scripts/migrate.mjs --if-configured && node scripts/seed-demo.mjs --if-enabled && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
