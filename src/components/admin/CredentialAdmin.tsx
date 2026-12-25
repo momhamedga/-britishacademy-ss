@@ -20,6 +20,7 @@ import Select from "./ui/Select";
 import FormField from "./ui/FormField";
 import FileDrop from "./ui/FileDrop";
 import StudentSearchResults from "./StudentSearchResults";
+import type { StudentSearchActionButtonProps } from "./StudentSearchResults";
 import { createCredentialPhotoRemoveHandler } from "@/lib/file-drop-control";
 import {
   CredentialStudentSearchController,
@@ -29,6 +30,10 @@ import {
 } from "@/lib/credential-student-search";
 
 type StudentOption = CredentialStudentMatch;
+function StudentSearchButton({ children, ...props }: StudentSearchActionButtonProps) {
+  return <Button {...props}>{children ?? ""}</Button>;
+}
+
 interface CourseOption { id: string; title: string }
 interface CredentialCodeChange {
   previousCode: string;
@@ -133,14 +138,14 @@ function StudentPicker({
   inputId: string;
   disabled?: boolean;
 }) {
-  const [query, setQuery] = useState("");
   const [searchState, setSearchState] = useState(clearCredentialStudentSearch);
   const inputRef = useRef<HTMLInputElement>(null);
   const [controller] = useState(
     () =>
       new CredentialStudentSearchController(
-        async (searchQuery) => {
+        async (searchQuery, signal) => {
           const response = await searchStudentsForCredentials({ query: searchQuery });
+          if (signal.aborted) throw new Error("Student search was aborted");
           if (!response.success) throw new Error("Student search failed");
           return response.data as StudentOption[];
         },
@@ -151,20 +156,17 @@ function StudentPicker({
 
   useEffect(() => () => controller.dispose(), [controller]);
 
-  const clearSearch = () => {
-    setQuery("");
-    controller.clear();
-  };
-
   return (
     <div className="grid min-w-0 gap-2">
+      <p id={`${inputId}-hint`} className="ba-body text-ba-text-muted">
+        Search by name, student ID, or email.
+      </p>
       <div className="min-w-0">
         <Input
           ref={inputRef}
           id={inputId}
-          value={query}
+          value={searchState.query}
           onChange={(event) => {
-            setQuery(event.target.value);
             controller.update(event.target.value);
           }}
           onKeyDown={(event) => {
@@ -176,9 +178,10 @@ function StudentPicker({
               controller.selectHighlighted();
             } else if (event.key === "Escape") {
               event.preventDefault();
-              clearSearch();
+              controller.clear();
             }
           }}
+          aria-describedby={`${inputId}-hint`}
           placeholder="Search student"
           autoComplete="off"
           disabled={disabled}
@@ -186,12 +189,14 @@ function StudentPicker({
       </div>
       <StudentSearchResults
         {...searchState}
+        ButtonComponent={StudentSearchButton}
         onSelect={(studentId) => controller.select(studentId)}
         onChangeSelection={() => {
-          controller.clearSelection();
+          controller.changeSelection();
           inputRef.current?.focus();
         }}
-        onClear={clearSearch}
+        onClear={() => controller.clear()}
+        onRetry={() => controller.retry()}
       />
     </div>
   );
@@ -547,7 +552,6 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
               <FormField
                 id="certificate-student-search"
                 label="Student search"
-                hint="Search by name, student ID, or email."
               >
                 <StudentPicker
                   inputId="certificate-student-search"
@@ -742,7 +746,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           </div>
           {holderType === "existing-student" ? (
             <div className="min-w-0 md:col-span-2">
-              <FormField id="card-student-search" label="Student search" hint="Search by name, student ID, or email.">
+              <FormField id="card-student-search" label="Student search">
                 <StudentPicker
                   inputId="card-student-search"
                   onSelect={setStudentId}

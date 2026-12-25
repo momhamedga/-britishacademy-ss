@@ -1,8 +1,23 @@
-import { createElement, type ReactElement } from "react";
+import {
+  createElement,
+  type ButtonHTMLAttributes,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { Pencil, RotateCw, UserRound, X } from "lucide-react";
 import type {
   CredentialStudentMatch,
   CredentialStudentSearchState,
 } from "../../lib/credential-student-search";
+
+export interface StudentSearchActionButtonProps
+  extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: "primary" | "secondary" | "ghost";
+  size?: "sm" | "md";
+  fullWidth?: boolean;
+  children?: ReactNode;
+}
 
 export default function StudentSearchResults({
   students,
@@ -15,49 +30,80 @@ export default function StudentSearchResults({
   onSelect,
   onChangeSelection,
   onClear,
+  onRetry,
+  ButtonComponent,
 }: CredentialStudentSearchState & {
   onSelect: (studentId: string) => void;
   onChangeSelection: () => void;
   onClear: () => void;
+  onRetry: () => void;
+  ButtonComponent: ComponentType<StudentSearchActionButtonProps>;
 }): ReactElement | null {
-  const children: ReactElement[] = [];
-
   if (selectedStudent) {
-    children.push(
+    return createElement(
+      "div",
+      {
+        role: "group",
+        "aria-label": "Selected student",
+        className: "grid min-w-0 gap-2 rounded-ba-sm border border-ba-navy-800 bg-ba-surface-2 p-3",
+      },
+      createElement("span", { className: "ba-label text-ba-navy-900" }, "Selected student"),
+      createElement("span", { className: "font-medium" }, selectedStudent.name),
+      createElement("span", { className: "text-sm break-all" }, `Student ID: ${selectedStudent.student_id}`),
+      createElement("span", { className: "text-sm break-all" }, selectedStudent.email),
       createElement(
         "div",
-        {
-          key: "selected",
-          role: "group",
-          "aria-label": "Selected student",
-          className: "grid min-w-0 gap-2 rounded-ba-sm border border-ba-navy-800 p-3",
-        },
-        createElement("span", { className: "font-medium" }, selectedStudent.name),
-        createElement("span", { className: "text-sm break-all" }, `Student ID: ${selectedStudent.student_id}`),
-        createElement("span", { className: "text-sm break-all" }, selectedStudent.email),
+        { className: "flex flex-wrap gap-2" },
         createElement(
-          "div",
-          { className: "flex flex-wrap gap-2" },
-          createElement(
-            "button",
-            { type: "button", onClick: onChangeSelection, className: "text-sm underline" },
-            "Change"
-          ),
-          createElement(
-            "button",
-            { type: "button", onClick: onClear, className: "text-sm underline" },
-            "Clear"
-          )
+          ButtonComponent,
+          {
+            type: "button",
+            variant: "secondary",
+            size: "sm",
+            onClick: onChangeSelection,
+          },
+          createElement(Pencil, { className: "h-4 w-4", "aria-hidden": true }),
+          "Change"
+        ),
+        createElement(
+          ButtonComponent,
+          {
+            type: "button",
+            variant: "ghost",
+            size: "sm",
+            onClick: onClear,
+          },
+          createElement(X, { className: "h-4 w-4", "aria-hidden": true }),
+          "Clear"
         )
       )
     );
   }
 
+  const children: ReactElement[] = [];
+
   if (isSearching) {
     children.push(createElement("p", { key: "searching", role: "status", className: "text-sm" }, "Searching…"));
   }
   if (error) {
-    children.push(createElement("p", { key: "error", role: "alert", className: "text-sm" }, error));
+    children.push(
+      createElement(
+        "div",
+        { key: "error", className: "grid justify-items-start gap-2" },
+        createElement("p", { role: "alert", className: "text-sm" }, error),
+        createElement(
+          ButtonComponent,
+          {
+            type: "button",
+            variant: "secondary",
+            size: "sm",
+            onClick: onRetry,
+          },
+          createElement(RotateCw, { className: "h-4 w-4", "aria-hidden": true }),
+          "Retry search"
+        )
+      )
+    );
   }
   if (noMatchMessage) {
     children.push(createElement("p", { key: "no-match", role: "status", className: "text-sm" }, noMatchMessage));
@@ -67,18 +113,34 @@ export default function StudentSearchResults({
       createElement(
         "ul",
         { key: "matches", className: "grid min-w-0 gap-2", "aria-label": "Student search matches" },
-        ...students.map((student: CredentialStudentMatch, index) =>
-          createElement(
+        ...students.map((student: CredentialStudentMatch, index) => {
+          const isHighlighted = highlightedIndex === index;
+          const isSelected = selectedStudentId === student.id;
+          return createElement(
             "li",
             { key: student.id, className: "min-w-0" },
             createElement(
               "div",
               {
                 className: `grid min-w-0 gap-2 rounded-ba-sm border p-3 ${
-                  highlightedIndex === index ? "border-ba-navy-800" : "border-ba-border"
+                  isSelected
+                    ? "border-ba-navy-800 bg-ba-gold-200"
+                    : isHighlighted
+                      ? "border-2 border-ba-navy-800 bg-ba-surface-2"
+                      : "border-ba-border"
                 }`,
-                "aria-selected": selectedStudentId === student.id,
+                "data-selected": isSelected,
               },
+              isHighlighted && !isSelected
+                ? createElement(
+                    "span",
+                    { className: "text-xs font-medium text-ba-navy-900" },
+                    "Keyboard highlighted — press Enter to select"
+                  )
+                : null,
+              isSelected
+                ? createElement("span", { className: "text-xs font-medium text-ba-navy-900" }, "Selected")
+                : null,
               createElement("span", { className: "font-medium" }, student.name),
               createElement(
                 "span",
@@ -87,18 +149,22 @@ export default function StudentSearchResults({
               ),
               createElement("span", { className: "text-sm break-all" }, student.email),
               createElement(
-                "button",
+                ButtonComponent,
                 {
                   type: "button",
-                  "aria-pressed": selectedStudentId === student.id,
+                  variant: "primary",
+                  size: "sm",
+                  fullWidth: true,
+                  className: "justify-start",
+                  "aria-pressed": isSelected,
                   onClick: () => onSelect(student.id),
-                  className: "min-h-10 rounded-ba-sm border border-ba-border px-3 text-sm",
                 },
-                "Use this student"
+                createElement(UserRound, { className: "h-4 w-4", "aria-hidden": true }),
+                isSelected ? "Selected student" : "Use this student"
               )
             )
-          )
-        )
+          );
+        })
       )
     );
   }

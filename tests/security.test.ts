@@ -16,6 +16,7 @@ import {
 } from "../src/lib/credential-schemas.ts";
 import {
   CredentialStudentSearchController,
+  CREDENTIAL_STUDENT_SEARCH_TIMEOUT_MS,
   clearCredentialStudentSearch,
   isCertificateIssueDisabled,
   resolveCredentialStudentSearch,
@@ -23,6 +24,7 @@ import {
   type CredentialStudentSearchState,
 } from "../src/lib/credential-student-search.ts";
 import StudentSearchResults from "../src/components/admin/StudentSearchResults.ts";
+import type { StudentSearchActionButtonProps } from "../src/components/admin/StudentSearchResults.ts";
 import {
   createCredentialPhotoRemoveHandler,
   handleFileDropRemove,
@@ -590,12 +592,47 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     return { promise, resolve };
   }
 
+  async function flushMicrotasks() {
+    for (let index = 0; index < 5; index += 1) await Promise.resolve();
+  }
+
+  const TestActionButton = ({
+    children,
+    type = "button",
+    onClick,
+    disabled,
+    className,
+    variant,
+    size,
+    "aria-pressed": ariaPressed,
+  }: StudentSearchActionButtonProps) => createElement(
+    "button",
+    {
+      type,
+      onClick,
+      disabled,
+      className,
+      "aria-pressed": ariaPressed,
+      "data-variant": variant,
+      "data-size": size,
+    },
+    children
+  );
+
   const searchResultsProps = (
     state: CredentialStudentSearchState,
     onSelect = () => {},
     onChangeSelection = () => {},
-    onClear = () => {}
-  ) => ({ ...state, onSelect, onChangeSelection, onClear });
+    onClear = () => {},
+    onRetry = () => {}
+  ) => ({
+    ...state,
+    onSelect,
+    onChangeSelection,
+    onClear,
+    onRetry,
+    ButtonComponent: TestActionButton,
+  });
 
   it("renders every student search match with name, student ID, and email", () => {
     const students = [
@@ -603,17 +640,20 @@ describe("Credentials: course links, revocation, and student ownership", () => {
       { id: "student-2", student_id: "BA-1002", name: "Jordan Example", email: "jordan@example.com" },
     ];
     const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
-      ...searchResultsProps({ ...clearCredentialStudentSearch(), students }),
+      ...searchResultsProps({ ...clearCredentialStudentSearch(), students, highlightedIndex: 0 }),
     }));
     assert.match(markup, /aria-label="Student search matches"/);
+    assert.doesNotMatch(markup, /aria-label="Selected student"/);
     for (const value of ["Avery Example", "BA-1001", "avery@example.com", "Jordan Example", "BA-1002", "jordan@example.com"]) {
       assert.ok(markup.includes(value), `Rendered matches must include ${value}`);
     }
     assert.equal((markup.match(/<li/g) ?? []).length, 2);
     assert.equal((markup.match(/Use this student/g) ?? []).length, 2);
+    assert.match(markup, /Keyboard highlighted — press Enter to select/);
+    assert.match(markup, /data-variant="primary"/);
   });
 
-  it("auto-selects one result and renders its confirmed holder with Clear", () => {
+  it("auto-selects one result and renders only the confirmed holder", () => {
     const match = { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" };
     const search = resolveCredentialStudentSearch("Avery", [match]);
     const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
@@ -625,8 +665,12 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.match(markup, /Avery Example/);
     assert.match(markup, /BA-1001/);
     assert.match(markup, /avery@example\.com/);
+    assert.match(markup, />Selected student</);
+    assert.doesNotMatch(markup, /aria-label="Student search matches"/);
+    assert.doesNotMatch(markup, /Use this student/);
     assert.match(markup, />Clear</);
-    assert.match(markup, /aria-pressed="true"/);
+    assert.match(markup, />Change</);
+    assert.doesNotMatch(markup, /aria-pressed/);
   });
 
   it("renders the no-match message for an empty search result", () => {
@@ -676,18 +720,18 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.deepEqual(calls, ["Al", "Alice"]);
     const latest = { id: "student-2", student_id: "BA-2", name: "Alice New", email: "alice@new.test" };
     responses.get("Alice")?.resolve([latest]);
-    await Promise.resolve();
+    await flushMicrotasks();
     assert.equal(state.selectedStudentId, "student-2");
 
     const stale = { id: "student-1", student_id: "BA-1", name: "Al Earlier", email: "al@old.test" };
     responses.get("Al")?.resolve([stale]);
-    await Promise.resolve();
+    await flushMicrotasks();
     assert.deepEqual(state.students, [latest], "a late earlier response cannot replace newer matches");
     assert.equal(state.selectedStudentId, "student-2");
     controller.dispose();
   });
 
-  it("selects a result, and Clear empties the holder and disables Issue", async () => {
+  it("selection swaps the list for confirmation; Change restores it and Clear empties everything", async () => {
     const clock = new SearchClock();
     let state = clearCredentialStudentSearch();
     let selectedStudentId = "";
@@ -703,7 +747,15 @@ describe("Credentials: course links, revocation, and student ownership", () => {
 
     controller.update("Avery");
     clock.advanceBy(250);
-    await Promise.resolve();
+    await flushMicrotasks();
+    assert.equal(state.query, "Avery");
+    const listMarkup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state),
+    }));
+    assert.match(listMarkup, /aria-label="Student search matches"/);
+    assert.doesNotMatch(listMarkup, /aria-label="Selected student"/);
+    assert.equal((listMarkup.match(/Use this student/g) ?? []).length, 2);
+
     controller.select("student-2");
     assert.equal(selectedStudentId, "student-2");
     assert.equal(state.selectedStudent?.name, "Avery Two");
@@ -713,13 +765,23 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.match(selectedMarkup, /aria-label="Selected student"/);
     assert.match(selectedMarkup, /Avery Two/);
     assert.match(selectedMarkup, />Clear</);
+    assert.match(selectedMarkup, />Change</);
+    assert.doesNotMatch(selectedMarkup, /aria-label="Student search matches"/);
+    assert.doesNotMatch(selectedMarkup, /Use this student/);
 
-    controller.update("Jordan");
-    assert.equal(selectedStudentId, "", "starting a second search clears the prior holder");
-    assert.deepEqual(state.students, []);
+    controller.changeSelection();
+    assert.equal(selectedStudentId, "");
     assert.equal(state.selectedStudent, null);
+    assert.equal(state.query, "Avery", "Change preserves the current query");
+    const changedMarkup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state),
+    }));
+    assert.match(changedMarkup, /aria-label="Student search matches"/);
+    assert.doesNotMatch(changedMarkup, /aria-label="Selected student"/);
+    assert.equal((changedMarkup.match(/Use this student/g) ?? []).length, 2);
 
     controller.clear();
+    assert.equal(state.query, "");
     assert.equal(selectedStudentId, "");
     assert.deepEqual(state.students, []);
     assert.equal(state.selectedStudent, null);
@@ -742,6 +804,47 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     controller.dispose();
   });
 
+  it("aborts a timed-out search, shows retry, and retries the same query", async () => {
+    const clock = new SearchClock();
+    let state = clearCredentialStudentSearch();
+    const signals: AbortSignal[] = [];
+    let calls = 0;
+    const controller = new CredentialStudentSearchController(
+      (_query, signal) => {
+        calls += 1;
+        signals.push(signal);
+        return new Promise(() => {});
+      },
+      (next) => { state = next; },
+      () => {},
+      clock
+    );
+
+    controller.update("Avery");
+    clock.advanceBy(250);
+    assert.equal(state.isSearching, true);
+    clock.advanceBy(CREDENTIAL_STUDENT_SEARCH_TIMEOUT_MS);
+    await flushMicrotasks();
+    assert.equal(signals[0].aborted, true);
+    assert.equal(state.isSearching, false);
+    assert.equal(state.query, "Avery");
+    assert.equal(state.error, "Students could not be searched. Please try again.");
+    const errorMarkup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state, () => {}, () => {}, () => {}, () => controller.retry()),
+    }));
+    assert.match(errorMarkup, /role="alert"/);
+    assert.match(errorMarkup, />Retry search</);
+
+    controller.retry();
+    assert.equal(state.query, "Avery");
+    assert.equal(state.error, "");
+    clock.advanceBy(250);
+    assert.equal(calls, 2);
+    assert.equal(state.isSearching, true);
+    controller.dispose();
+    assert.equal(signals[1].aborted, true);
+  });
+
   it("moves through result matches and selects the highlighted student", async () => {
     const clock = new SearchClock();
     let state = clearCredentialStudentSearch();
@@ -758,13 +861,23 @@ describe("Credentials: course links, revocation, and student ownership", () => {
 
     controller.update("Avery");
     clock.advanceBy(250);
-    await Promise.resolve();
+    await flushMicrotasks();
     controller.moveHighlight(1);
+    const highlightedMarkup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state),
+    }));
+    assert.match(highlightedMarkup, /Keyboard highlighted — press Enter to select/);
+    assert.doesNotMatch(highlightedMarkup, /aria-label="Selected student"/);
     controller.moveHighlight(1);
     assert.equal(state.highlightedIndex, 1);
     controller.selectHighlighted();
     assert.equal(selectedStudentId, "student-2");
     assert.equal(state.selectedStudent?.name, "Avery Two");
+    const selectedMarkup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state),
+    }));
+    assert.match(selectedMarkup, /aria-label="Selected student"/);
+    assert.doesNotMatch(selectedMarkup, /Keyboard highlighted/);
     controller.dispose();
   });
 

@@ -6,6 +6,7 @@ export interface CredentialStudentMatch {
 }
 
 export interface CredentialStudentSearchState {
+  query: string;
   students: CredentialStudentMatch[];
   selectedStudentId: string;
   selectedStudent: CredentialStudentMatch | null;
@@ -17,6 +18,7 @@ export interface CredentialStudentSearchState {
 
 export function clearCredentialStudentSearch(): CredentialStudentSearchState {
   return {
+    query: "",
     students: [],
     selectedStudentId: "",
     selectedStudent: null,
@@ -33,12 +35,13 @@ export function resolveCredentialStudentSearch(
 ): CredentialStudentSearchState {
   const selectedStudent = students.length === 1 ? students[0] : null;
   return {
+    query,
     students,
     selectedStudentId: selectedStudent?.id ?? "",
     selectedStudent,
     noMatchMessage: students.length === 0 ? `No student matches "${query}"` : "",
     isSearching: false,
-    highlightedIndex: selectedStudent ? 0 : -1,
+    highlightedIndex: -1,
     error: "",
   };
 }
@@ -49,8 +52,11 @@ export interface CredentialStudentSearchScheduler {
 }
 
 export type CredentialStudentSearchExecutor = (
-  query: string
+  query: string,
+  signal: AbortSignal
 ) => Promise<CredentialStudentMatch[]>;
+
+export const CREDENTIAL_STUDENT_SEARCH_TIMEOUT_MS = 5_000;
 
 const browserSearchScheduler: CredentialStudentSearchScheduler = {
   setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
@@ -59,6 +65,10 @@ const browserSearchScheduler: CredentialStudentSearchScheduler = {
 
 export class CredentialStudentSearchController {
   private timer: number | null = null;
+  private activeRequest: {
+    controller: AbortController;
+    timeout: number;
+  } | null = null;
   private requestId = 0;
   private state = clearCredentialStudentSearch();
   private readonly search: CredentialStudentSearchExecutor;
@@ -82,7 +92,8 @@ export class CredentialStudentSearchController {
     this.requestId += 1;
     const requestId = this.requestId;
     this.clearTimer();
-    this.setState(clearCredentialStudentSearch());
+    this.cancelActiveRequest();
+    this.setState({ ...clearCredentialStudentSearch(), query });
     this.onStudentChange("");
 
     const normalizedQuery = query.trim();
@@ -108,7 +119,7 @@ export class CredentialStudentSearchController {
     this.onStudentChange(student.id);
   }
 
-  clearSelection(): void {
+  changeSelection(): void {
     this.setState({
       ...this.state,
       selectedStudentId: "",
@@ -116,6 +127,10 @@ export class CredentialStudentSearchController {
       highlightedIndex: -1,
     });
     this.onStudentChange("");
+  }
+
+  retry(): void {
+    this.update(this.state.query);
   }
 
   moveHighlight(direction: -1 | 1): void {
@@ -139,21 +154,43 @@ export class CredentialStudentSearchController {
   dispose(): void {
     this.requestId += 1;
     this.clearTimer();
+    this.cancelActiveRequest();
   }
 
   private async runSearch(query: string, requestId: number): Promise<void> {
+    const controller = new AbortController();
+    let abortListener: (() => void) | null = null;
+    const aborted = new Promise<never>((_, reject) => {
+      abortListener = () => reject(new Error("Student search was aborted"));
+      controller.signal.addEventListener("abort", abortListener, { once: true });
+    });
+    const timeout = this.scheduler.setTimeout(() => {
+      if (requestId === this.requestId) controller.abort();
+    }, CREDENTIAL_STUDENT_SEARCH_TIMEOUT_MS);
+    this.activeRequest = { controller, timeout };
+
     try {
-      const students = await this.search(query);
+      const students = await Promise.race([
+        this.search(query, controller.signal),
+        aborted,
+      ]);
       if (requestId !== this.requestId) return;
       const result = resolveCredentialStudentSearch(query, students);
-      this.setState(result);
+      this.setState({ ...result, query: this.state.query });
       this.onStudentChange(result.selectedStudentId);
     } catch {
       if (requestId !== this.requestId) return;
       this.setState({
         ...clearCredentialStudentSearch(),
+        query: this.state.query,
         error: "Students could not be searched. Please try again.",
       });
+    } finally {
+      if (abortListener) controller.signal.removeEventListener("abort", abortListener);
+      if (this.activeRequest?.controller === controller) {
+        this.scheduler.clearTimeout(timeout);
+        this.activeRequest = null;
+      }
     }
   }
 
@@ -166,6 +203,14 @@ export class CredentialStudentSearchController {
     if (this.timer === null) return;
     this.scheduler.clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  private cancelActiveRequest(): void {
+    if (!this.activeRequest) return;
+    const request = this.activeRequest;
+    this.activeRequest = null;
+    this.scheduler.clearTimeout(request.timeout);
+    request.controller.abort();
   }
 }
 
