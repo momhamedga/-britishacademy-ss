@@ -422,6 +422,27 @@ function PhotoUploadControl({
   );
 }
 
+function formatDateOnly(value: string | Date | null | undefined): string {
+  if (!value) return "";
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? "" : value.toISOString().slice(0, 10);
+  }
+  return String(value).slice(0, 10);
+}
+
+function getDisabledIssueReason(errors: Record<string, string>): string | null {
+  const keys = Object.keys(errors);
+  if (keys.length === 0) return null;
+  return errors[keys[0]] ?? null;
+}
+
+function formatCredentialActionError(error: string | undefined, fallback: string) {
+  if (error === "CREDENTIAL_REVOKED") {
+    return "Revoked credentials cannot be edited. Issue a replacement instead.";
+  }
+  return issueErrorMessage(error) || fallback;
+}
+
 function EditHistoryList({ entries }: { entries: CredentialEditEntry[] | null }) {
   if (!entries || entries.length === 0) return null;
   return (
@@ -452,23 +473,40 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const [isArchiving, setIsArchiving] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [editError, setEditError] = useState("");
+  const [rowStatus, setRowStatus] = useState<{ kind: "pending" | "success" | "error"; message: string } | null>(null);
   const [editHolderName, setEditHolderName] = useState(certificate.student_name);
 
   const toggleArchive = async () => {
     setIsArchiving(true);
     setError("");
+    setRowStatus({
+      kind: "pending",
+      message: certificate.archived_at
+        ? "Restoring certificate — please wait…"
+        : "Archiving certificate — updating record on the server, please wait…",
+    });
     try {
       const result = certificate.archived_at
         ? await restoreCertificate({ certificateId: certificate.id })
         : await archiveCertificate({ certificateId: certificate.id });
       if (result.success) {
         setArchiveConfirmOpen(false);
+        setRowStatus({
+          kind: "success",
+          message: certificate.archived_at ? "Certificate restored." : "Certificate archived.",
+        });
         router.refresh();
       } else {
-        setError(certificate.archived_at ? "The certificate could not be restored. Please try again." : "The certificate could not be archived. Please try again.");
+        const msg = certificate.archived_at
+          ? "The certificate could not be restored. Please try again."
+          : "The certificate could not be archived. Please try again.";
+        setError(msg);
+        setRowStatus({ kind: "error", message: msg });
       }
     } catch {
-      setError("The certificate archive state could not be updated. Please try again.");
+      const msg = "The certificate archive state could not be updated. Please try again.";
+      setError(msg);
+      setRowStatus({ kind: "error", message: msg });
     } finally {
       setIsArchiving(false);
     }
@@ -506,9 +544,10 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
       if (result.success) {
         setEditFile(null);
         setIsEditing(false);
+        setRowStatus({ kind: "success", message: "Certificate changes saved." });
         router.refresh();
       } else {
-        setEditError(issueErrorMessage(result.error));
+        setEditError(formatCredentialActionError(result.error, "The certificate could not be updated. Please try again."));
       }
     } catch (err) {
       console.error("CERTIFICATE_UPDATE_FAILED", err);
@@ -577,6 +616,20 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     >
       <div className="mt-2 grid gap-2">
         {certificate.holder_institution && <p className="text-sm">{certificate.holder_institution}</p>}
+        <p className="text-sm text-ba-text-muted">
+          {certificate.certificate_url ? (
+            <a
+              href={certificate.certificate_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline text-ba-navy-800 hover:text-ba-navy-700"
+            >
+              View attached file
+            </a>
+          ) : (
+            "No file attached"
+          )}
+        </p>
         {(certificate.code_change_history ?? (certificate.previous_code ? [{
           previousCode: certificate.previous_code,
           newCode: certificate.certificate_code,
@@ -595,7 +648,7 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
         </p>
         {certificate.revoked_at ? (
           <p className="ba-body text-ba-danger">
-            Revoked — this certificate code can no longer be changed.
+            Revoked — this certificate code and details can no longer be changed.
           </p>
         ) : (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -665,14 +718,29 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
           </div>
         ) : null}
       </div>
-      {error && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
+      {rowStatus && (
+        <p
+          role={rowStatus.kind === "error" ? "alert" : "status"}
+          aria-live={rowStatus.kind === "error" ? "assertive" : "polite"}
+          className={
+            rowStatus.kind === "error"
+              ? "mt-2 ba-body text-ba-danger"
+              : rowStatus.kind === "success"
+                ? "mt-2 ba-body text-ba-success"
+                : "mt-2 ba-body text-ba-text-muted"
+          }
+        >
+          {rowStatus.message}
+        </p>
+      )}
+      {error && !rowStatus && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           variant="secondary"
-          disabled={isRevoking}
+          disabled={isRevoking || Boolean(certificate.revoked_at)}
           onClick={() => { setIsEditing((prev) => !prev); setEditError(""); }}
         >
-          {isEditing ? "Close editor" : "Edit"}
+          {certificate.revoked_at ? "Editing locked" : isEditing ? "Close editor" : "Edit"}
         </Button>
         <Button
           variant="danger"
@@ -759,23 +827,40 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   const [isArchiving, setIsArchiving] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [editError, setEditError] = useState("");
+  const [rowStatus, setRowStatus] = useState<{ kind: "pending" | "success" | "error"; message: string } | null>(null);
   const [editHolderName, setEditHolderName] = useState(card.student_name);
 
   const toggleArchive = async () => {
     setIsArchiving(true);
     setError("");
+    setRowStatus({
+      kind: "pending",
+      message: card.archived_at
+        ? "Restoring membership card — please wait…"
+        : "Archiving membership card — updating record on the server, please wait…",
+    });
     try {
       const result = card.archived_at
         ? await restoreMembershipCard({ cardId: card.id })
         : await archiveMembershipCard({ cardId: card.id });
       if (result.success) {
         setArchiveConfirmOpen(false);
+        setRowStatus({
+          kind: "success",
+          message: card.archived_at ? "Membership card restored." : "Membership card archived.",
+        });
         router.refresh();
       } else {
-        setError(card.archived_at ? "The membership card could not be restored. Please try again." : "The membership card could not be archived. Please try again.");
+        const msg = card.archived_at
+          ? "The membership card could not be restored. Please try again."
+          : "The membership card could not be archived. Please try again.";
+        setError(msg);
+        setRowStatus({ kind: "error", message: msg });
       }
     } catch {
-      setError("The membership card archive state could not be updated. Please try again.");
+      const msg = "The membership card archive state could not be updated. Please try again.";
+      setError(msg);
+      setRowStatus({ kind: "error", message: msg });
     } finally {
       setIsArchiving(false);
     }
@@ -800,9 +885,10 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       if (result.success) {
         setEditPhotoFile(null);
         setIsEditing(false);
+        setRowStatus({ kind: "success", message: "Membership card changes saved." });
         router.refresh();
       } else {
-        setEditError(issueErrorMessage(result.error));
+        setEditError(formatCredentialActionError(result.error, "The membership card could not be updated. Please try again."));
       }
     } catch (err) {
       console.error("MEMBERSHIP_CARD_UPDATE_FAILED", err);
@@ -897,18 +983,12 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   return (
     <Card
       title={card.student_name}
-      description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}
-      action={
-        card.archived_at
-          ? <Badge variant="warning">Archived</Badge>
-          : card.revoked_at
-            ? <Badge variant="danger">Revoked</Badge>
-            : undefined
-      }
+      description={`${card.card_code} — ${card.validity_end ? `Valid until ${formatDateOnly(card.validity_end)}` : "No expiry"}`}
+      action={card.archived_at ? <Badge variant="warning">Archived</Badge> : card.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
     >
       <div className="mt-2 grid gap-2">
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
-        {card.member_since && <p className="text-sm">Member since {card.member_since}</p>}
+        {card.member_since && <p className="text-sm">Member since {formatDateOnly(card.member_since)}</p>}
         {(card.code_change_history ?? (card.previous_code ? [{
           previousCode: card.previous_code,
           newCode: card.card_code,
@@ -984,14 +1064,29 @@ function MembershipCardRow({ card }: { card: CardOption }) {
           </div>
         ) : null}
       </div>
-      {error && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
+      {rowStatus && (
+        <p
+          role={rowStatus.kind === "error" ? "alert" : "status"}
+          aria-live={rowStatus.kind === "error" ? "assertive" : "polite"}
+          className={
+            rowStatus.kind === "error"
+              ? "mt-2 ba-body text-ba-danger"
+              : rowStatus.kind === "success"
+                ? "mt-2 ba-body text-ba-success"
+                : "mt-2 ba-body text-ba-text-muted"
+          }
+        >
+          {rowStatus.message}
+        </p>
+      )}
+      {error && !rowStatus && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           variant="secondary"
-          disabled={isRevoking}
+          disabled={isRevoking || Boolean(card.revoked_at)}
           onClick={() => { setIsEditing((prev) => !prev); setEditError(""); }}
         >
-          {isEditing ? "Close editor" : "Edit"}
+          {card.revoked_at ? "Editing locked" : isEditing ? "Close editor" : "Edit"}
         </Button>
         <Button
           variant="danger"
@@ -1296,9 +1391,15 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           )}
           <div className="min-w-0 md:col-span-2 grid gap-3">
             <FormFeedback feedback={feedback} feedbackRef={feedbackRef} />
+            {getDisabledIssueReason(fieldErrors) && !pending && (
+              <p role="status" aria-live="polite" className="ba-body text-ba-text-muted">
+                {getDisabledIssueReason(fieldErrors)}
+              </p>
+            )}
             <Button
               fullWidth
               variant="primary"
+              loading={pending}
               onClick={issue}
               disabled={isCertificateIssueDisabled({
                 pending,
@@ -1312,7 +1413,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
                 customCode,
               }) || Boolean(fieldErrors.hours) || Boolean(fieldErrors.certificateFile)}
             >
-              Issue certificate
+              {pending ? "Issuing certificate…" : "Issue certificate"}
             </Button>
           </div>
         </div>
@@ -1505,7 +1606,14 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           )}
           <div className="min-w-0 md:col-span-2 grid gap-3">
             <FormFeedback feedback={feedback} feedbackRef={feedbackRef} />
-            <Button fullWidth variant="primary" onClick={issue} disabled={pending || hasFieldErrors}>Issue card</Button>
+            {getDisabledIssueReason(fieldErrors) && !pending && (
+              <p role="status" aria-live="polite" className="ba-body text-ba-text-muted">
+                {getDisabledIssueReason(fieldErrors)}
+              </p>
+            )}
+            <Button fullWidth variant="primary" loading={pending} onClick={issue} disabled={pending || hasFieldErrors}>
+              {pending ? "Issuing card…" : "Issue card"}
+            </Button>
           </div>
         </div>
       </Card>

@@ -40,10 +40,14 @@ export default async function CertificatesAdminPage() {
              cert.student_id::text AS student_id,
              COALESCE(s.name, cert.holder_name, 'Unknown holder') AS student_name,
              COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
-             cert.certificate_code, cert.certificate_url, cert.revoked_at, cert.archived_at, cert.holder_institution,
+             cert.certificate_code, cert.certificate_url,
+             cert.revoked_at::text AS revoked_at,
+             cert.archived_at::text AS archived_at,
+             cert.holder_institution,
              cert.trainer_name, cert.hours, cert.result, cert.location, cert.signature_name,
              cert.previous_code, cert.code_changed_by, cert.code_changed_by_role,
-             cert.code_changed_at, cert.code_change_history, cert.edit_history
+             cert.code_changed_at::text AS code_changed_at,
+             cert.code_change_history, cert.edit_history
       FROM public.certificates cert
       LEFT JOIN public.students s ON s.id = cert.student_id
       LEFT JOIN public.courses c ON c.id = cert.course_id
@@ -54,13 +58,14 @@ export default async function CertificatesAdminPage() {
       certificates = await sql`
         SELECT cert.id::text AS id, cert.student_id::text AS student_id, s.name AS student_name,
                COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
-               cert.certificate_code, cert.certificate_url, cert.revoked_at,
-               NULL::timestamptz AS archived_at,
+               cert.certificate_code, cert.certificate_url,
+               cert.revoked_at::text AS revoked_at,
+               NULL::text AS archived_at,
                NULL::text AS holder_institution, NULL::text AS trainer_name,
                NULL::numeric AS hours, NULL::text AS result, NULL::text AS location,
                NULL::text AS signature_name, NULL::text AS previous_code,
                NULL::text AS code_changed_by, NULL::text AS code_changed_by_role,
-               NULL::timestamptz AS code_changed_at,
+               NULL::text AS code_changed_at,
                NULL::jsonb AS code_change_history,
                NULL::jsonb AS edit_history
         FROM public.certificates cert

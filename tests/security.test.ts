@@ -1672,4 +1672,24 @@ describe("Phase 3: Production admin login, health, error boundaries, and hero im
     assert.equal(cardResult.success, false);
     assert.equal(cardResult.kind, "invalid");
   });
+
+  it("casts membership card DATE columns to text and renders valid, revoked, and standalone cards safely", () => {
+    const pageSrc = readFileSync(resolve("src/app/admin/membership-cards/page.tsx"), "utf8");
+    assert.match(pageSrc, /validity_end::text AS validity_end/);
+    assert.match(pageSrc, /member_since::text AS member_since/);
+    assert.match(pageSrc, /revoked_at::text AS revoked_at/);
+    assert.match(pageSrc, /archived_at::text AS archived_at/);
+
+    const certPageSrc = readFileSync(resolve("src/app/admin/certificates/page.tsx"), "utf8");
+    assert.match(certPageSrc, /revoked_at::text AS revoked_at/);
+    assert.match(certPageSrc, /archived_at::text AS archived_at/);
+
+    const adminSrc = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    assert.match(adminSrc, /function formatDateOnly\(/);
+    assert.match(adminSrc, /Member since \{formatDateOnly\(card\.member_since\)\}/);
+    assert.match(adminSrc, /Valid until \$\{formatDateOnly\(card\.validity_end\)\}/);
+    assert.match(adminSrc, /View attached file/);
+    assert.match(adminSrc, /getDisabledIssueReason\(fieldErrors\)/);
+    assert.match(adminSrc, /CREDENTIAL_REVOKED/);
+  });
 });

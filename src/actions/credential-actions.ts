@@ -210,13 +210,14 @@ export async function updateCertificate(input: unknown) {
     const existingRows = await sql`
       SELECT id::text AS id, student_id::text AS student_id, holder_name, course_name,
              holder_institution, trainer_name, hours, result, location, signature_name,
-             certificate_url, edit_history
+             certificate_url, edit_history, revoked_at
       FROM public.certificates
       WHERE id::text = ${parsed.data.certificateId}
       LIMIT 1
     `;
     const existing = existingRows[0] as Record<string, unknown> | undefined;
     if (!existing) return { success: false, error: "NOT_FOUND" };
+    if (existing.revoked_at) return { success: false, error: "CREDENTIAL_REVOKED" };
 
     if (parsed.data.certificateFile) {
       try {
@@ -336,13 +337,14 @@ export async function updateMembershipCard(input: unknown) {
     const existingRows = await sql`
       SELECT id::text AS id, student_id::text AS student_id, holder_name,
              holder_institution, member_since::text AS member_since,
-             validity_end::text AS validity_end, photo_url, edit_history
+             validity_end::text AS validity_end, photo_url, edit_history, revoked_at
       FROM public.membership_cards
       WHERE id::text = ${parsed.data.cardId}
       LIMIT 1
     `;
     const existing = existingRows[0] as Record<string, unknown> | undefined;
     if (!existing) return { success: false, error: "NOT_FOUND" };
+    if (existing.revoked_at) return { success: false, error: "CREDENTIAL_REVOKED" };
 
     if (parsed.data.photoFile) {
       try {
