@@ -167,13 +167,14 @@ export default async function PublicVerifyPage({
               ].map((option) => (
                 <label
                   key={option.value}
-                  className="inline-flex items-center gap-2 rounded-ba-sm border border-ba-border px-3 py-2 text-sm text-ba-text cursor-pointer"
+                  className="inline-flex h-10 items-center gap-2 rounded-ba-sm border border-ba-border bg-white px-3 text-sm font-sans text-ba-text cursor-pointer has-[:checked]:border-ba-navy-800 has-[:checked]:bg-ba-gold-200 has-[:checked]:font-medium has-[:checked]:text-ba-navy-900 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ba-focus"
                 >
                   <input
                     type="radio"
                     name="type"
                     value={option.value}
                     defaultChecked={lookupType === option.value}
+                    className="h-4 w-4 accent-ba-navy-800"
                   />
                   <span>{option.label}</span>
                 </label>
@@ -192,7 +193,7 @@ export default async function PublicVerifyPage({
                 maxLength={128}
                 defaultValue={normalizedInput}
                 placeholder="e.g. BA-CERT-XXXX"
-                className="h-11 rounded-ba-sm border border-ba-border bg-white px-3 text-sm text-ba-text"
+                className="h-10 rounded-ba-sm border border-ba-border bg-white px-3 text-sm font-sans text-ba-text placeholder:text-ba-text-faint hover:border-ba-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ba-focus focus-visible:border-ba-navy-800"
               />
             </div>
 
