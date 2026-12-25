@@ -8,6 +8,8 @@ npm run db:migrate
 
 `scripts/migrate.mjs` applies every `migrations/*.sql` file in numeric order using `@neondatabase/serverless` and records applied files in `public.schema_migrations` so re-running is safe and idempotent.
 
+Vercel deploys run `node scripts/migrate.mjs --if-configured && next build --webpack`, so any fresh environment with `DATABASE_URL` configured applies all pending migrations automatically during the build and fails loudly if a migration errors. `/api/health` also returns `503` with `migrations: "missing"` if required credential columns are absent.
+
 1. Run `001_add_certificate_card_revocation.sql`.
 2. Run `002_standalone_credential_holders.sql`.
 3. Run `003_credential_code_audit_and_hours.sql`.
