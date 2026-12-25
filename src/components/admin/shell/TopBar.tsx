@@ -12,7 +12,7 @@ const SECTION_LABELS: Record<AdminSection, string> = {
   courses: "Courses",
   students: "Students",
   certificates: "Certificates",
-  "membership-cards": "Membership Cards",
+  "membership-cards": "Membership cards",
 };
 
 export interface TopBarProps {
@@ -40,14 +40,16 @@ export default function TopBar({
   return (
     <header className="h-16 bg-white border-b border-ba-border px-4 md:px-8 flex items-center justify-between gap-4 sticky top-0 z-30">
       <div className="flex items-center gap-3 min-w-0">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="md"
           onClick={onOpenMobile}
           aria-label="Open navigation"
-          className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-ba-sm text-ba-text hover:bg-ba-surface-2 cursor-pointer"
+          className="md:hidden px-2"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
-        </button>
+        </Button>
         <div className="flex items-center gap-2 min-w-0">
           <div className="md:hidden">
             <BrandLockup variant="topbar" />

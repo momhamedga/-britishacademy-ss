@@ -148,7 +148,7 @@ export default async function AdminStudentDetailPage({
                   action={<Badge variant={variant}>{status}</Badge>}
                 >
                   <Link href={`/admin/membership-cards#card-${row.id}`} className="ba-label text-ba-navy-800 underline hover:text-ba-navy-700">
-                    Open in Membership Cards
+                    Open in Membership cards
                   </Link>
                 </Card>
               );

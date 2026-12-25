@@ -34,7 +34,7 @@ export default async function AdminDashboard() {
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         <Card
           title="Courses"
-          description="Create, edit and publish course content."
+          description="Create, edit and publish courses."
           action={
             <Link
               href="/admin/courses"
@@ -57,7 +57,7 @@ export default async function AdminDashboard() {
           }
         />
         <Card
-          title={`${cardCount} Membership Cards`}
+          title={`${cardCount} Membership cards`}
           description="Issue, edit and archive membership cards."
           action={
             <Link

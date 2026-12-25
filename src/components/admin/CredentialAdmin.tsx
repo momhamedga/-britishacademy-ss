@@ -105,7 +105,7 @@ function revokeErrorMessage(error: string | undefined) {
     case "INVALID_INPUT":
       return "The credential ID is invalid. Refresh the page and try again.";
     case "UNAUTHORIZED":
-      return "You are not authorized to revoke this credential.";
+      return "You are not authorised to revoke this credential.";
     case "NOT_FOUND":
       return "The credential was not found. Refresh the page and try again.";
     case "CODE_ALREADY_IN_USE":
@@ -149,7 +149,7 @@ function changeCodeErrorMessage(error: string | undefined) {
     case "INVALID_INPUT":
       return "Enter a code between 1 and 64 characters.";
     case "UNAUTHORIZED":
-      return "You are not authorized to change this code.";
+      return "You are not authorised to change this code.";
     case "NOT_FOUND":
       return "The credential was not found. Refresh the page and try again.";
     case "CODE_ALREADY_IN_USE":
@@ -551,7 +551,7 @@ function PhotoUploadControl({
       showPreview={Boolean(file || photoUrl)}
       showLabel={showControlLabel}
       showUrlInput={false}
-      chooseLabel="Choose photo"
+      chooseLabel="Choose file"
       disabled={disabled}
       onUrlChange={() => {}}
       onFileSelect={selectFile}
@@ -1242,7 +1242,7 @@ function MembershipCardRow({
   return (
     <Card
       title={card.student_name}
-      description={`${card.card_code} — ${card.validity_end ? `Valid until ${formatDateOnly(card.validity_end)}` : "No expiry"}`}
+      description={`${card.card_code} — ${card.validity_end ? `Valid until ${formatDateOnly(card.validity_end)}` : "No expiry date"}`}
       action={card.archived_at ? <Badge variant="warning">Archived</Badge> : card.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
     >
       <div className="mt-2 grid gap-2">
@@ -1523,7 +1523,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
 
   return (
     <div>
-      <PageHeader title="Certificates" description="Issue and revoke student certificates." />
+      <PageHeader title="Certificates" description="Issue, edit, archive and revoke certificates." />
       <Card title="Issue certificate">
         <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
           <div className="min-w-0 md:col-span-2">
@@ -1623,7 +1623,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
             <FormField
               id="certificate-file-file"
               label="Certificate file"
-              hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+              hint="Optional. PDF, JPG, PNG or WebP, up to 4 MB."
               error={visibleError("certificateFile")}
             >
               <FileDrop
@@ -1808,7 +1808,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
 
   return (
     <div>
-      <PageHeader title="Membership Cards" description="Issue and revoke membership cards." />
+      <PageHeader title="Membership cards" description="Issue, edit, archive and revoke membership cards." />
       <Card title="Issue membership card">
         <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
           <div className="min-w-0 md:col-span-2">
@@ -1863,7 +1863,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
             <FormField
               id="card-member-photo-file"
               label="Member photo"
-              hint="Optional. JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+              hint="Optional. JPG, PNG or WebP, up to 4 MB."
               error={visibleError("photoFile")}
             >
               <PhotoUploadControl

@@ -12,7 +12,7 @@ import {
 } from "@/actions/student-actions";
 import { generateStudentId, type StudentEditEntry } from "@/lib/student-admin";
 import Badge from "./ui/Badge";
-import Button from "./ui/Button";
+import Button, { getButtonClasses } from "./ui/Button";
 import Card from "./ui/Card";
 import ConfirmDialog from "./ui/ConfirmDialog";
 import FileDrop from "./ui/FileDrop";
@@ -225,7 +225,7 @@ function StudentCard({
               <Input id={`edit-stu-inst-${student.id}`} value={institution} maxLength={200} onChange={(e) => setInstitution(e.target.value)} />
             </FormField>
             <div className="md:col-span-2">
-              <FormField id={`edit-stu-photo-${student.id}-file`} label="Replace photo" hint="Optional. JPG, PNG, or WebP, up to 4 MB.">
+              <FormField id={`edit-stu-photo-${student.id}-file`} label="Replace photo" hint="Optional. JPG, PNG or WebP, up to 4 MB.">
                 <FileDrop
                   id={`edit-stu-photo-${student.id}`}
                   label="Replace photo"
@@ -236,7 +236,7 @@ function StudentCard({
                   showPreview={Boolean(photoFile || student.photo_url)}
                   showUrlInput={false}
                   showLabel={false}
-                  chooseLabel="Choose photo"
+                  chooseLabel="Choose file"
                   disabled={isSaving}
                   onUrlChange={() => {}}
                   onFileSelect={setPhotoFile}
@@ -275,7 +275,7 @@ function StudentCard({
         <div className="flex flex-wrap gap-2">
           <Link
             href={`/admin/students/${student.id}`}
-            className="ba-interactive inline-flex h-10 items-center justify-center rounded-ba-sm border border-ba-border bg-white px-4 ba-label text-ba-text hover:bg-ba-surface-2"
+            className={getButtonClasses({ variant: "secondary", size: "md" })}
           >
             View details
           </Link>
@@ -459,7 +459,7 @@ export default function StudentsAdmin({
             <Input id="create-student-institution" value={institution} maxLength={200} onChange={(e) => setInstitution(e.target.value)} />
           </FormField>
           <div className="md:col-span-2">
-            <FormField id="create-student-photo-file" label="Photo" hint="Optional. JPG, PNG, or WebP, up to 4 MB.">
+            <FormField id="create-student-photo-file" label="Photo" hint="Optional. JPG, PNG or WebP, up to 4 MB.">
               <FileDrop
                 id="create-student-photo"
                 label="Photo"
@@ -470,7 +470,7 @@ export default function StudentsAdmin({
                 showPreview={false}
                 showUrlInput={false}
                 showLabel={false}
-                chooseLabel="Choose photo"
+                chooseLabel="Choose file"
                 disabled={isCreating}
                 onUrlChange={() => {}}
                 onFileSelect={setPhotoFile}

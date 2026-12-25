@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
+import Button from "@/components/admin/ui/Button";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders } from "@/lib/rate-limit";
@@ -195,12 +196,9 @@ export default async function PublicVerifyPage({
               />
             </div>
 
-            <button
-              type="submit"
-              className="inline-flex h-11 items-center justify-center rounded-ba-sm bg-ba-navy-800 px-5 text-sm font-medium text-white hover:bg-ba-navy-700 cursor-pointer"
-            >
+            <Button type="submit" variant="primary" size="md" fullWidth>
               Verify code
-            </button>
+            </Button>
           </form>
         </section>
 
