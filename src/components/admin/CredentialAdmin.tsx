@@ -19,6 +19,7 @@ import Input from "./ui/Input";
 import Select from "./ui/Select";
 import FormField from "./ui/FormField";
 import FileDrop from "./ui/FileDrop";
+import ConfirmDialog from "./ui/ConfirmDialog";
 import StudentSearchResults from "./StudentSearchResults";
 import type { StudentSearchActionButtonProps } from "./StudentSearchResults";
 import { createCredentialPhotoRemoveHandler } from "@/lib/file-drop-control";
@@ -291,6 +292,8 @@ function PhotoUploadControl({
 function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState("");
   const [error, setError] = useState("");
   const [code, setCode] = useState(certificate.certificate_code);
   const [codeMessage, setCodeMessage] = useState("");
@@ -301,8 +304,13 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     setIsRevoking(true);
     setError("");
     try {
-      const result = await revokeCertificate({ certificateId: certificate.id });
+      const result = await revokeCertificate({
+        certificateId: certificate.id,
+        reason: revokeReason.trim() || undefined,
+      });
       if (result.success) {
+        setConfirmOpen(false);
+        setRevokeReason("");
         router.refresh();
       } else {
         setError(revokeErrorMessage(result.error));
@@ -362,17 +370,44 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
         </div>
         {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
       </div>
-      {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
+      {error && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
       <div className="mt-3">
         <Button
           variant="danger"
           disabled={Boolean(certificate.revoked_at)}
           loading={isRevoking}
-          onClick={() => { void revoke(); }}
+          onClick={() => {
+            setError("");
+            setConfirmOpen(true);
+          }}
         >
-          {certificate.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
+          {certificate.revoked_at ? "Revoked" : isRevoking ? "Revoking…" : "Revoke"}
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        title={`Revoke certificate ${certificate.certificate_code}?`}
+        body="This marks the certificate as revoked on public verification. You can optionally record a reason below."
+        confirmLabel="Revoke certificate"
+        loading={isRevoking}
+        error={error || null}
+        onCancel={() => {
+          if (isRevoking) return;
+          setConfirmOpen(false);
+          setError("");
+        }}
+        onConfirm={() => { void revoke(); }}
+      >
+        <FormField id={`revoke-cert-reason-${certificate.id}`} label="Reason (optional)">
+          <Input
+            id={`revoke-cert-reason-${certificate.id}`}
+            value={revokeReason}
+            maxLength={500}
+            onChange={(event) => setRevokeReason(event.target.value)}
+            placeholder="e.g. Issued in error"
+          />
+        </FormField>
+      </ConfirmDialog>
     </Card>
   );
 }
@@ -380,6 +415,8 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
 function MembershipCardRow({ card }: { card: CardOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState("");
   const [error, setError] = useState("");
   const [code, setCode] = useState(card.card_code);
   const [codeMessage, setCodeMessage] = useState("");
@@ -394,8 +431,13 @@ function MembershipCardRow({ card }: { card: CardOption }) {
     setIsRevoking(true);
     setError("");
     try {
-      const result = await revokeMembershipCard({ cardId: card.id });
+      const result = await revokeMembershipCard({
+        cardId: card.id,
+        reason: revokeReason.trim() || undefined,
+      });
       if (result.success) {
+        setConfirmOpen(false);
+        setRevokeReason("");
         router.refresh();
       } else {
         setError(revokeErrorMessage(result.error));
@@ -500,17 +542,44 @@ function MembershipCardRow({ card }: { card: CardOption }) {
         </div>
         {photoMessage && <p role="alert" className="text-sm">{photoMessage}</p>}
       </div>
-      {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
+      {error && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
       <div className="mt-3">
         <Button
           variant="danger"
           disabled={Boolean(card.revoked_at)}
           loading={isRevoking}
-          onClick={() => { void revoke(); }}
+          onClick={() => {
+            setError("");
+            setConfirmOpen(true);
+          }}
         >
-          {card.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
+          {card.revoked_at ? "Revoked" : isRevoking ? "Revoking…" : "Revoke"}
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        title={`Revoke membership card ${card.card_code}?`}
+        body="This marks the membership card as revoked on public verification. You can optionally record a reason below."
+        confirmLabel="Revoke card"
+        loading={isRevoking}
+        error={error || null}
+        onCancel={() => {
+          if (isRevoking) return;
+          setConfirmOpen(false);
+          setError("");
+        }}
+        onConfirm={() => { void revoke(); }}
+      >
+        <FormField id={`revoke-card-reason-${card.id}`} label="Reason (optional)">
+          <Input
+            id={`revoke-card-reason-${card.id}`}
+            value={revokeReason}
+            maxLength={500}
+            onChange={(event) => setRevokeReason(event.target.value)}
+            placeholder="e.g. Expired or replaced"
+          />
+        </FormField>
+      </ConfirmDialog>
     </Card>
   );
 }

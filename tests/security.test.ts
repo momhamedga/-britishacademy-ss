@@ -927,8 +927,9 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.match(source, /cards\.map\(\(card\) => \(\s*<MembershipCardRow key=\{card\.id\}/);
     assert.match(source, /function CertificateRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
     assert.match(source, /function MembershipCardRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
-    assert.match(source, /const result = await revokeCertificate\(\{ certificateId: certificate\.id \}\);[\s\S]*?if \(result\.success\) \{\s*router\.refresh\(\)/);
-    assert.match(source, /const result = await revokeMembershipCard\(\{ cardId: card\.id \}\);[\s\S]*?if \(result\.success\) \{\s*router\.refresh\(\)/);
+    assert.match(source, /const result = await revokeCertificate\(\{[\s\S]*?certificateId: certificate\.id,[\s\S]*?reason:/);
+    assert.match(source, /const result = await revokeMembershipCard\(\{[\s\S]*?cardId: card\.id,[\s\S]*?reason:/);
+    assert.match(source, /<ConfirmDialog/);
   });
 
   it("validates revoke IDs as bounded strings rather than UUIDs", () => {
