@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   issueCertificate,
   issueMembershipCard,
@@ -31,6 +32,84 @@ interface CardOption {
   card_code: string;
   validity_end: string | null;
   revoked_at: string | null;
+}
+
+function CertificateRow({ certificate }: { certificate: CertificateOption }) {
+  const router = useRouter();
+  const [isRevoking, setIsRevoking] = useState(false);
+  const [error, setError] = useState("");
+
+  const revoke = async () => {
+    if (isRevoking || certificate.revoked_at) return;
+    setIsRevoking(true);
+    setError("");
+    try {
+      const result = await revokeCertificate({ certificateId: certificate.id });
+      if (result.success) {
+        router.refresh();
+      } else {
+        setError(result.error ?? "CERTIFICATE_REVOKE_FAILED");
+      }
+    } catch (err) {
+      console.error("CERTIFICATE_REVOKE_FAILED", err);
+      setError("CERTIFICATE_REVOKE_FAILED");
+    } finally {
+      setIsRevoking(false);
+    }
+  };
+
+  return (
+    <Card title={certificate.student_name} description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}>
+      {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
+      <Button
+        variant="danger"
+        disabled={Boolean(certificate.revoked_at)}
+        loading={isRevoking}
+        onClick={() => { void revoke(); }}
+      >
+        {certificate.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
+      </Button>
+    </Card>
+  );
+}
+
+function MembershipCardRow({ card }: { card: CardOption }) {
+  const router = useRouter();
+  const [isRevoking, setIsRevoking] = useState(false);
+  const [error, setError] = useState("");
+
+  const revoke = async () => {
+    if (isRevoking || card.revoked_at) return;
+    setIsRevoking(true);
+    setError("");
+    try {
+      const result = await revokeMembershipCard({ cardId: card.id });
+      if (result.success) {
+        router.refresh();
+      } else {
+        setError(result.error ?? "MEMBERSHIP_CARD_REVOKE_FAILED");
+      }
+    } catch (err) {
+      console.error("MEMBERSHIP_CARD_REVOKE_FAILED", err);
+      setError("MEMBERSHIP_CARD_REVOKE_FAILED");
+    } finally {
+      setIsRevoking(false);
+    }
+  };
+
+  return (
+    <Card title={card.student_name} description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}>
+      {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
+      <Button
+        variant="danger"
+        disabled={Boolean(card.revoked_at)}
+        loading={isRevoking}
+        onClick={() => { void revoke(); }}
+      >
+        {card.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
+      </Button>
+    </Card>
+  );
 }
 
 export function CertificatesAdmin({ courses, certificates }: { courses: CourseOption[]; certificates: CertificateOption[] }) {
@@ -82,15 +161,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
       </Card>
       <div className="mt-4 space-y-2">
         {certificates.map((certificate) => (
-          <Card key={certificate.id} title={certificate.student_name} description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}>
-            <Button
-              variant="danger"
-              disabled={Boolean(certificate.revoked_at) || pending}
-              onClick={() => startTransition(async () => { await revokeCertificate({ certificateId: certificate.id }); })}
-            >
-              {certificate.revoked_at ? "Revoked" : "Revoke"}
-            </Button>
-          </Card>
+          <CertificateRow key={certificate.id} certificate={certificate} />
         ))}
       </div>
     </div>
@@ -130,11 +201,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
       </Card>
       <div className="mt-4 space-y-2">
         {cards.map((card) => (
-          <Card key={card.id} title={card.student_name} description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}>
-            <Button variant="danger" disabled={Boolean(card.revoked_at) || pending} onClick={() => startTransition(async () => { await revokeMembershipCard({ cardId: card.id }); })}>
-              {card.revoked_at ? "Revoked" : "Revoke"}
-            </Button>
-          </Card>
+          <MembershipCardRow key={card.id} card={card} />
         ))}
       </div>
     </div>

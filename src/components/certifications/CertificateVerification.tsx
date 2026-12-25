@@ -18,11 +18,14 @@ interface CertificateResult {
 
 export default function CertificateVerification() {
   const [code, setCode] = useState("");
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error' | 'rate-limited' | 'system-error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error' | 'rate-limited' | 'system-error' | 'empty-input'>('idle');
   const [result, setResult] = useState<CertificateResult | null>(null);
 
   const handleVerify = async () => {
-    if (!code) return;
+    if (!code.trim()) {
+      setStatus('empty-input');
+      return;
+    }
     setStatus('loading');
     
     const response = await verifyCredentialAction({ code });
@@ -92,7 +95,7 @@ export default function CertificateVerification() {
 
               <button 
                 onClick={handleVerify}
-                disabled={status === 'loading' || !code}
+                disabled={status === 'loading'}
                 className="w-full bg-[oklch(25%_0.08_260)] text-white py-4 rounded-2xl font-black uppercase tracking-[0.3em] text-[10px] flex items-center justify-center gap-3 hover:bg-[#162a45] transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {status === 'loading' ? "Processing..." : "Verify Now"}
@@ -159,7 +162,7 @@ export default function CertificateVerification() {
     </motion.div>
   )}
 
-  {(status === 'error' || status === 'rate-limited' || status === 'system-error') && (
+  {(status === 'error' || status === 'rate-limited' || status === 'system-error' || status === 'empty-input') && (
     <motion.div 
       initial={{ opacity: 0, scale: 0.9 }} 
       animate={{ opacity: 1, scale: 1 }}
@@ -171,7 +174,9 @@ export default function CertificateVerification() {
           ? "Too many attempts. Please try again shortly."
           : status === "system-error"
             ? "We're having a temporary problem on our side. Please try again."
-            : "Invalid Certificate Code"}
+            : status === "empty-input"
+              ? "Enter a certificate or membership number first."
+              : "Invalid Certificate Code"}
       </span>
     </motion.div>
   )}

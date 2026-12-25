@@ -503,6 +503,24 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
 });
 
 describe("Credentials: course links, revocation, and student ownership", () => {
+  it("keeps credential revoke state per row and refreshes after successful actions", () => {
+    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    assert.match(source, /certificates\.map\(\(certificate\) => \(\s*<CertificateRow key=\{certificate\.id\}/);
+    assert.match(source, /cards\.map\(\(card\) => \(\s*<MembershipCardRow key=\{card\.id\}/);
+    assert.match(source, /function CertificateRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
+    assert.match(source, /function MembershipCardRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
+    assert.match(source, /const result = await revokeCertificate\(\{ certificateId: certificate\.id \}\);[\s\S]*?if \(result\.success\) \{\s*router\.refresh\(\)/);
+    assert.match(source, /const result = await revokeMembershipCard\(\{ cardId: card\.id \}\);[\s\S]*?if \(result\.success\) \{\s*router\.refresh\(\)/);
+  });
+
+  it("allows an empty verification submit to show an input message", () => {
+    const source = readFileSync(resolve("src/components/certifications/CertificateVerification.tsx"), "utf8");
+    assert.ok(source.includes("if (!code.trim())"));
+    assert.ok(source.includes("setStatus('empty-input')"));
+    assert.ok(source.includes("Enter a certificate or membership number first."));
+    assert.ok(source.includes("disabled={status === 'loading'}"));
+  });
+
   it("accepts all three certificate course-linking paths", () => {
     assert.equal(CourseLinkSchema.safeParse({ linkType: "course", courseId: "11111111-1111-4111-8111-111111111111" }).success, true);
     assert.equal(CourseLinkSchema.safeParse({ linkType: "name", courseName: "Safety Leadership" }).success, true);
