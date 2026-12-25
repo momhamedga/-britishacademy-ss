@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
 import { useRouter } from "next/navigation";
+import { createStudent } from "@/actions/student-actions";
+import { generateStudentId } from "@/lib/student-admin";
 import {
   archiveCertificate,
   archiveMembershipCard,
@@ -326,6 +328,13 @@ function StudentPicker({
 }) {
   const [searchState, setSearchState] = useState(clearCredentialStudentSearch);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [showNewStudent, setShowNewStudent] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newStudentId, setNewStudentId] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newInstitution, setNewInstitution] = useState("");
+  const [isCreatingStudent, setIsCreatingStudent] = useState(false);
+  const [newStudentError, setNewStudentError] = useState("");
   const [controller] = useState(
     () =>
       new CredentialStudentSearchController(
@@ -349,6 +358,53 @@ function StudentPicker({
 
   useEffect(() => () => controller.dispose(), [controller]);
 
+  const handleCreateStudent = async () => {
+    setIsCreatingStudent(true);
+    setNewStudentError("");
+    try {
+      const result = await createStudent({
+        name: newName,
+        studentId: newStudentId,
+        email: newEmail,
+        institution: newInstitution || null,
+      });
+      if (result.success) {
+        const created: StudentOption = {
+          id: result.student.id,
+          student_id: result.student.student_id,
+          name: result.student.name,
+          email: result.student.email,
+        };
+        setSearchState({
+          ...clearCredentialStudentSearch(),
+          query: created.student_id,
+          students: [created],
+          selectedStudentId: created.id,
+          selectedStudent: created,
+        });
+        onSelect(created.id);
+        setShowNewStudent(false);
+        setNewName("");
+        setNewEmail("");
+        setNewInstitution("");
+      } else {
+        setNewStudentError(
+          result.error === "STUDENT_ID_IN_USE"
+            ? "That student ID is already in use."
+            : result.error === "EMAIL_IN_USE"
+              ? "That email address is already registered."
+              : "fieldMessage" in result && result.fieldMessage
+                ? result.fieldMessage
+                : "Could not create the student. Please try again."
+        );
+      }
+    } catch {
+      setNewStudentError("Could not create the student. Please try again.");
+    } finally {
+      setIsCreatingStudent(false);
+    }
+  };
+
   const listboxId = `${inputId}-listbox`;
   const isExpanded = !searchState.selectedStudent && searchState.students.length > 0;
   const activeOptionId =
@@ -358,9 +414,53 @@ function StudentPicker({
 
   return (
     <div className="grid min-w-0 gap-2">
-      <p id={`${inputId}-hint`} className="ba-body text-ba-text-muted">
-        Search by name, student ID, or email.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p id={`${inputId}-hint`} className="ba-body text-ba-text-muted">
+          Search by name, student ID, or email.
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={() => {
+            if (!showNewStudent && !newStudentId) setNewStudentId(generateStudentId());
+            setShowNewStudent((prev) => !prev);
+            setNewStudentError("");
+          }}
+        >
+          {showNewStudent ? "Close new student" : "New student"}
+        </Button>
+      </div>
+      {showNewStudent && (
+        <div className="grid grid-cols-1 gap-3 rounded-ba-sm border border-ba-border bg-ba-surface-2 p-3 md:grid-cols-2">
+          <FormField id={`${inputId}-new-name`} label="Full name">
+            <Input id={`${inputId}-new-name`} value={newName} maxLength={200} onChange={(e) => setNewName(e.target.value)} />
+          </FormField>
+          <FormField id={`${inputId}-new-id`} label="Student ID">
+            <Input id={`${inputId}-new-id`} value={newStudentId} maxLength={64} onChange={(e) => setNewStudentId(e.target.value.toUpperCase())} />
+          </FormField>
+          <FormField id={`${inputId}-new-email`} label="Email">
+            <Input id={`${inputId}-new-email`} type="email" value={newEmail} maxLength={200} onChange={(e) => setNewEmail(e.target.value)} />
+          </FormField>
+          <FormField id={`${inputId}-new-inst`} label="Institution">
+            <Input id={`${inputId}-new-inst`} value={newInstitution} maxLength={200} onChange={(e) => setNewInstitution(e.target.value)} />
+          </FormField>
+          {newStudentError && <p role="alert" className="md:col-span-2 ba-body text-ba-danger">{newStudentError}</p>}
+          <div className="md:col-span-2 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={isCreatingStudent}
+              disabled={isCreatingStudent || !newName.trim() || !newStudentId.trim() || !newEmail.trim()}
+              onClick={() => { void handleCreateStudent(); }}
+            >
+              {isCreatingStudent ? "Creating…" : "Create and select"}
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="min-w-0">
         <Input
           ref={inputRef}

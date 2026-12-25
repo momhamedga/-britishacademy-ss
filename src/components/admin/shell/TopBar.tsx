@@ -10,6 +10,7 @@ import type { AdminSection } from "./Sidebar";
 const SECTION_LABELS: Record<AdminSection, string> = {
   dashboard: "Dashboard",
   courses: "Courses",
+  students: "Students",
   certificates: "Certificates",
   "membership-cards": "Membership Cards",
 };

@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "test": "node --test tests/security.test.ts",
+    "test": "node --test tests/security.test.ts tests/students-and-verify.test.ts",
     "db:migrate": "node scripts/migrate.mjs",
     "db:seed-demo": "node scripts/seed-demo.mjs"
   },

@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
   }
 
   const rawQuery = request.nextUrl.searchParams.get("q") ?? "";
+  const includeArchived = request.nextUrl.searchParams.get("includeArchived") === "1";
   const parsed = StudentQuerySchema.safeParse(rawQuery);
   if (!parsed.success) {
     return NextResponse.json({ success: false, data: [] }, { status: 400 });
@@ -33,17 +34,51 @@ export async function GET(request: NextRequest) {
   const dbStartedAt = Date.now();
   try {
     const pattern = `%${parsed.data.toLowerCase()}%`;
-    const rows = await sql`
-      SELECT id::text AS id, student_id, name, email
-      FROM public.students
-      WHERE lower(student_id) LIKE ${pattern}
-         OR lower(name) LIKE ${pattern}
-         OR lower(email) LIKE ${pattern}
-      ORDER BY lower(name) ASC
-      LIMIT 20
-    `;
+    let rows;
+    try {
+      rows = includeArchived
+        ? await sql`
+            SELECT id::text AS id, student_id, name, email,
+                   institution, photo_url, archived_at::text AS archived_at
+            FROM public.students
+            WHERE lower(student_id) LIKE ${pattern}
+               OR lower(name) LIKE ${pattern}
+               OR lower(email) LIKE ${pattern}
+            ORDER BY lower(name) ASC
+            LIMIT 20
+          `
+        : await sql`
+            SELECT id::text AS id, student_id, name, email
+            FROM public.students
+            WHERE archived_at IS NULL
+              AND (
+                lower(student_id) LIKE ${pattern}
+                OR lower(name) LIKE ${pattern}
+                OR lower(email) LIKE ${pattern}
+              )
+            ORDER BY lower(name) ASC
+            LIMIT 20
+          `;
+    } catch (err) {
+      const code = typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code ?? "")
+        : "";
+      if (code !== "42703") throw err;
+      // Fallback before migration 008 adds archived_at
+      rows = await sql`
+        SELECT id::text AS id, student_id, name, email
+        FROM public.students
+        WHERE lower(student_id) LIKE ${pattern}
+           OR lower(name) LIKE ${pattern}
+           OR lower(email) LIKE ${pattern}
+        ORDER BY lower(name) ASC
+        LIMIT 20
+      `;
+    }
+
     console.log("STUDENT_SEARCH_TIMING", {
       queryLength: parsed.data.length,
+      includeArchived,
       rows: rows.length,
       dbMs: Date.now() - dbStartedAt,
       totalMs: Date.now() - reqStartedAt,
