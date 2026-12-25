@@ -16,8 +16,12 @@ import Card from "./ui/Card";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
 import Select from "./ui/Select";
+import {
+  resolveCredentialStudentSearch,
+  type CredentialStudentMatch,
+} from "@/lib/credential-student-search";
 
-interface StudentOption { id: string; student_id: string; name: string; email: string }
+type StudentOption = CredentialStudentMatch;
 interface CourseOption { id: string; title: string }
 
 interface CertificateOption {
@@ -97,6 +101,102 @@ function changeCodeErrorMessage(error: string | undefined) {
   }
 }
 
+function StudentPicker({
+  selectedStudentId,
+  onSelect,
+  disabled = false,
+}: {
+  selectedStudentId: string;
+  onSelect: (studentId: string) => void;
+  disabled?: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [students, setStudents] = useState<StudentOption[]>([]);
+  const [noMatchMessage, setNoMatchMessage] = useState("");
+  const [searchError, setSearchError] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const search = () => {
+    const normalizedQuery = query.trim();
+    onSelect("");
+    setStudents([]);
+    setNoMatchMessage("");
+    setSearchError("");
+    if (!normalizedQuery) return;
+
+    startTransition(async () => {
+      try {
+        const response = await searchStudentsForCredentials({ query: normalizedQuery });
+        if (!response.success) {
+          setSearchError("Students could not be searched. Please try again.");
+          return;
+        }
+        const nextSearch = resolveCredentialStudentSearch(
+          normalizedQuery,
+          response.data as StudentOption[]
+        );
+        setStudents(nextSearch.students);
+        setNoMatchMessage(nextSearch.noMatchMessage);
+        onSelect(nextSearch.selectedStudentId);
+      } catch {
+        setSearchError("Students could not be searched. Please try again.");
+      }
+    });
+  };
+
+  return (
+    <div className="grid min-w-0 gap-2">
+      <Input
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setStudents([]);
+          setNoMatchMessage("");
+          setSearchError("");
+          onSelect("");
+        }}
+        placeholder="Search student"
+        aria-label="Search students by name, student ID, or email"
+        disabled={disabled || pending}
+      />
+      <Button
+        fullWidth
+        onClick={search}
+        disabled={disabled || pending || !query.trim()}
+        loading={pending}
+      >
+        Search students
+      </Button>
+      {searchError && <p role="alert" className="text-sm">{searchError}</p>}
+      {!pending && !searchError && noMatchMessage && (
+        <p role="status" className="text-sm">{noMatchMessage}</p>
+      )}
+      {students.length > 0 && (
+        <ul className="grid min-w-0 gap-2" aria-label="Student search matches">
+          {students.map((student) => (
+            <li key={student.id} className="min-w-0">
+              <button
+                type="button"
+                aria-pressed={selectedStudentId === student.id}
+                onClick={() => onSelect(student.id)}
+                className={`grid w-full min-w-0 gap-1 rounded-ba-sm border p-3 text-left break-words ${
+                  selectedStudentId === student.id
+                    ? "border-ba-navy-800"
+                    : "border-ba-border"
+                }`}
+              >
+                <span className="font-medium">{student.name}</span>
+                <span className="text-sm break-all">Student ID: {student.student_id}</span>
+                <span className="text-sm break-all">{student.email}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
@@ -154,9 +254,9 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
             .filter(Boolean)
             .join(" · ")}
         </p>
-        <div className="flex gap-2">
+        <div className="grid min-w-0 gap-2">
           <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Certificate code" />
-          <Button size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
+          <Button fullWidth size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
         </div>
         {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
       </div>
@@ -248,14 +348,14 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       <div className="mt-2 grid gap-2">
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
         {card.member_since && <p className="text-sm">Member since {card.member_since}</p>}
-        <div className="flex gap-2">
+        <div className="grid min-w-0 gap-2">
           <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Membership code" />
-          <Button size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
+          <Button fullWidth size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
         </div>
         {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
         <div className="grid gap-2">
           <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)} aria-label="Replace member photo" />
-          <Button size="sm" disabled={isSavingPhoto || !photoFile} loading={isSavingPhoto} onClick={() => { void updatePhoto(); }}>Replace photo</Button>
+          <Button fullWidth size="sm" disabled={isSavingPhoto || !photoFile} loading={isSavingPhoto} onClick={() => { void updatePhoto(); }}>Replace photo</Button>
         </div>
         {photoMessage && <p role="alert" className="text-sm">{photoMessage}</p>}
       </div>
@@ -274,8 +374,6 @@ function MembershipCardRow({ card }: { card: CardOption }) {
 
 export function CertificatesAdmin({ courses, certificates }: { courses: CourseOption[]; certificates: CertificateOption[] }) {
   const [holderType, setHolderType] = useState<"existing-student" | "new-person">("existing-student");
-  const [studentQuery, setStudentQuery] = useState("");
-  const [students, setStudents] = useState<StudentOption[]>([]);
   const [studentId, setStudentId] = useState("");
   const [holderName, setHolderName] = useState("");
   const [holderInstitution, setHolderInstitution] = useState("");
@@ -291,11 +389,6 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
   const [customCode, setCustomCode] = useState("");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
-
-  const search = () => startTransition(async () => {
-    const result = await searchStudentsForCredentials({ query: studentQuery });
-    setStudents(result.success ? result.data as StudentOption[] : []);
-  });
 
   const issue = () => startTransition(async () => {
     const courseLink = linkType === "course"
@@ -324,20 +417,16 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
     <div>
       <PageHeader title="Certificates" description="Issue and revoke student certificates." />
       <Card title="Issue certificate">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Select value={holderType} onChange={(event) => setHolderType(event.target.value as "existing-student" | "new-person")}>
+        <div className="grid grid-cols-1 gap-3">
+          <Select aria-label="Certificate holder type" value={holderType} onChange={(event) => {
+            setStudentId("");
+            setHolderType(event.target.value as "existing-student" | "new-person");
+          }}>
             <option value="existing-student">Existing student</option>
             <option value="new-person">New person, no account</option>
           </Select>
           {holderType === "existing-student" ? (
-            <>
-              <Input value={studentQuery} onChange={(event) => setStudentQuery(event.target.value)} placeholder="Search student" />
-              <Button onClick={search} disabled={pending || !studentQuery}>Search</Button>
-              <Select value={studentId} onChange={(event) => setStudentId(event.target.value)}>
-                <option value="">Select student</option>
-                {students.map((student) => <option key={student.id} value={student.id}>{student.name} ({student.student_id})</option>)}
-              </Select>
-            </>
+            <StudentPicker selectedStudentId={studentId} onSelect={setStudentId} disabled={pending} />
           ) : (
             <Input value={holderName} onChange={(event) => setHolderName(event.target.value)} placeholder="Holder name" maxLength={200} />
           )}
@@ -359,7 +448,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
             <option value="custom">Enter code</option>
           </Select>
           {codeMode === "custom" && <Input value={customCode} onChange={(event) => setCustomCode(event.target.value)} placeholder="Certificate code" maxLength={64} />}
-          <Button variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (linkType === "course" && !courseId) || (linkType === "name" && !courseName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue certificate</Button>
+          <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (linkType === "course" && !courseId) || (linkType === "name" && !courseName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue certificate</Button>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>
@@ -374,8 +463,6 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
 
 export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   const [holderType, setHolderType] = useState<"existing-student" | "new-person">("existing-student");
-  const [query, setQuery] = useState("");
-  const [students, setStudents] = useState<StudentOption[]>([]);
   const [studentId, setStudentId] = useState("");
   const [holderName, setHolderName] = useState("");
   const [holderInstitution, setHolderInstitution] = useState("");
@@ -386,11 +473,6 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   const [customCode, setCustomCode] = useState("");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
-
-  const search = () => startTransition(async () => {
-    const result = await searchStudentsForCredentials({ query });
-    setStudents(result.success ? result.data as StudentOption[] : []);
-  });
 
   const issue = () => startTransition(async () => {
     const response = await issueMembershipCard({
@@ -411,17 +493,16 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
     <div>
       <PageHeader title="Membership Cards" description="Issue and revoke membership cards." />
       <Card title="Issue membership card">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Select value={holderType} onChange={(event) => setHolderType(event.target.value as "existing-student" | "new-person")}>
+        <div className="grid grid-cols-1 gap-3">
+          <Select aria-label="Membership card holder type" value={holderType} onChange={(event) => {
+            setStudentId("");
+            setHolderType(event.target.value as "existing-student" | "new-person");
+          }}>
             <option value="existing-student">Existing student</option>
             <option value="new-person">New person, no account</option>
           </Select>
           {holderType === "existing-student" ? (
-            <>
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search student" />
-              <Button onClick={search} disabled={pending || !query}>Search</Button>
-              <Select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.name} ({student.student_id})</option>)}</Select>
-            </>
+            <StudentPicker selectedStudentId={studentId} onSelect={setStudentId} disabled={pending} />
           ) : (
             <Input value={holderName} onChange={(event) => setHolderName(event.target.value)} placeholder="Holder name" maxLength={200} />
           )}
@@ -435,7 +516,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
             <option value="custom">Enter code</option>
           </Select>
           {codeMode === "custom" && <Input value={customCode} onChange={(event) => setCustomCode(event.target.value)} placeholder="Membership code" maxLength={64} />}
-          <Button variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || !photoFile || (codeMode === "custom" && !customCode.trim())}>Issue card</Button>
+          <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || !photoFile || (codeMode === "custom" && !customCode.trim())}>Issue card</Button>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>

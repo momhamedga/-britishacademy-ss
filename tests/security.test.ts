@@ -11,6 +11,7 @@ import {
   CredentialHolderAndCodeSchema,
   MembershipCardIssueSchema,
 } from "../src/lib/credential-schemas.ts";
+import { resolveCredentialStudentSearch } from "../src/lib/credential-student-search.ts";
 import { createVerifiedCredential, executeCredentialVerification } from "../src/lib/credential-verification.ts";
 import {
   buildStudentCertificatesQuery,
@@ -534,6 +535,40 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
 });
 
 describe("Credentials: course links, revocation, and student ownership", () => {
+  it("auto-selects the only student match and renders all match details", () => {
+    const match = { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" };
+    assert.equal(resolveCredentialStudentSearch("Avery", [match]).selectedStudentId, match.id);
+
+    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    assert.match(source, /students\.map\(\(student\) => \([\s\S]*?student\.name[\s\S]*?student\.student_id[\s\S]*?student\.email/);
+    assert.match(source, /setStudents\(nextSearch\.students\);\s*setNoMatchMessage\(nextSearch\.noMatchMessage\);\s*onSelect\(nextSearch\.selectedStudentId\)/);
+  });
+
+  it("shows the no-match message for an empty student search", () => {
+    const result = resolveCredentialStudentSearch("nobody", []);
+    assert.equal(result.noMatchMessage, "No student matches nobody");
+    assert.equal(result.selectedStudentId, "");
+  });
+
+  it("clears the previous selection before every new student search", () => {
+    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    assert.match(source, /const search = \(\) => \{[\s\S]*?onSelect\(""\);[\s\S]*?setStudents\(\[\]\);[\s\S]*?const response = await searchStudentsForCredentials/);
+
+    const secondSearch = resolveCredentialStudentSearch("Avery", [
+      { id: "student-2", student_id: "BA-1002", name: "Avery Example", email: "avery2@example.com" },
+      { id: "student-3", student_id: "BA-1003", name: "Avery Example", email: "avery3@example.com" },
+    ]);
+    assert.equal(secondSearch.selectedStudentId, "");
+    assert.equal(secondSearch.noMatchMessage, "");
+  });
+
+  it("keeps both credential forms and row controls in a single-column responsive flow", () => {
+    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    assert.equal((source.match(/grid grid-cols-1 gap-3/g) ?? []).length, 2);
+    assert.doesNotMatch(source, /md:grid-cols-2/);
+    assert.equal((source.match(/grid min-w-0 gap-2/g) ?? []).length >= 3, true);
+  });
+
   it("keeps credential revoke state per row and refreshes after successful actions", () => {
     const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
     assert.match(source, /certificates\.map\(\(certificate\) => \(\s*<CertificateRow key=\{certificate\.id\}/);
