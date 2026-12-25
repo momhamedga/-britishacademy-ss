@@ -27,12 +27,14 @@ export default function StudentSearchResults({
   isSearching,
   highlightedIndex,
   error,
+  listboxId,
   onSelect,
   onChangeSelection,
   onClear,
   onRetry,
   ButtonComponent,
 }: CredentialStudentSearchState & {
+  listboxId?: string;
   onSelect: (studentId: string) => void;
   onChangeSelection: () => void;
   onClear: () => void;
@@ -118,13 +120,25 @@ export default function StudentSearchResults({
     children.push(
       createElement(
         "ul",
-        { key: "matches", className: "grid min-w-0 gap-2", "aria-label": "Student search matches" },
+        {
+          key: "matches",
+          id: listboxId,
+          role: "listbox",
+          className: "grid min-w-0 gap-2",
+          "aria-label": "Student search matches",
+        },
         ...students.map((student: CredentialStudentMatch, index) => {
           const isHighlighted = highlightedIndex === index;
           const isSelected = selectedStudentId === student.id;
           return createElement(
             "li",
-            { key: student.id, className: "min-w-0" },
+            {
+              key: student.id,
+              id: listboxId ? `${listboxId}-option-${index}` : undefined,
+              role: "option",
+              "aria-selected": isHighlighted,
+              className: "min-w-0",
+            },
             createElement(
               "div",
               {

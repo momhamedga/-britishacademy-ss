@@ -289,6 +289,13 @@ function StudentPicker({
 
   useEffect(() => () => controller.dispose(), [controller]);
 
+  const listboxId = `${inputId}-listbox`;
+  const isExpanded = !searchState.selectedStudent && searchState.students.length > 0;
+  const activeOptionId =
+    isExpanded && searchState.highlightedIndex >= 0 && searchState.students[searchState.highlightedIndex]
+      ? `${listboxId}-option-${searchState.highlightedIndex}`
+      : undefined;
+
   return (
     <div className="grid min-w-0 gap-2">
       <p id={`${inputId}-hint`} className="ba-body text-ba-text-muted">
@@ -298,6 +305,11 @@ function StudentPicker({
         <Input
           ref={inputRef}
           id={inputId}
+          role="combobox"
+          aria-expanded={isExpanded}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeOptionId}
           value={searchState.query}
           onChange={(event) => {
             controller.update(event.target.value);
@@ -322,6 +334,7 @@ function StudentPicker({
       </div>
       <StudentSearchResults
         {...searchState}
+        listboxId={listboxId}
         ButtonComponent={StudentSearchButton}
         onSelect={(studentId) => controller.select(studentId)}
         onChangeSelection={() => {
