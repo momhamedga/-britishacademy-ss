@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import {
   changeCredentialCode,
   issueCertificate,
@@ -19,13 +18,23 @@ import Button from "./ui/Button";
 import Input from "./ui/Input";
 import Select from "./ui/Select";
 import FormField from "./ui/FormField";
+import FileDrop from "./ui/FileDrop";
+import StudentSearchResults from "./StudentSearchResults";
 import {
+  clearCredentialStudentSearch,
+  isCertificateIssueDisabled,
   resolveCredentialStudentSearch,
   type CredentialStudentMatch,
 } from "@/lib/credential-student-search";
 
 type StudentOption = CredentialStudentMatch;
 interface CourseOption { id: string; title: string }
+interface CredentialCodeChange {
+  previousCode: string;
+  newCode: string;
+  changedByRole: string;
+  changedAt: string | null;
+}
 
 interface CertificateOption {
   id: string;
@@ -40,7 +49,9 @@ interface CertificateOption {
   signature_name: string | null;
   previous_code: string | null;
   code_changed_by: string | null;
+  code_changed_by_role: string | null;
   code_changed_at: string | null;
+  code_change_history: CredentialCodeChange[] | null;
   revoked_at: string | null;
 }
 
@@ -54,7 +65,9 @@ interface CardOption {
   photo_url: string | null;
   previous_code: string | null;
   code_changed_by: string | null;
+  code_changed_by_role: string | null;
   code_changed_at: string | null;
+  code_change_history: CredentialCodeChange[] | null;
   revoked_at: string | null;
 }
 
@@ -129,9 +142,10 @@ function StudentPicker({
 
   const search = () => {
     const normalizedQuery = query.trim();
-    onSelect("");
-    setStudents([]);
-    setNoMatchMessage("");
+    const clearedSearch = clearCredentialStudentSearch();
+    onSelect(clearedSearch.selectedStudentId);
+    setStudents(clearedSearch.students);
+    setNoMatchMessage(clearedSearch.noMatchMessage);
     setSearchError("");
     if (!normalizedQuery) return;
 
@@ -163,10 +177,11 @@ function StudentPicker({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setStudents([]);
-            setNoMatchMessage("");
+            const clearedSearch = clearCredentialStudentSearch();
+            setStudents(clearedSearch.students);
+            setNoMatchMessage(clearedSearch.noMatchMessage);
             setSearchError("");
-            onSelect("");
+            onSelect(clearedSearch.selectedStudentId);
           }}
           placeholder="Search student"
           disabled={disabled || pending}
@@ -181,90 +196,14 @@ function StudentPicker({
         </Button>
       </div>
       {searchError && <p role="alert" className="text-sm">{searchError}</p>}
-      {!pending && !searchError && noMatchMessage && (
-        <p role="status" className="text-sm">{noMatchMessage}</p>
+      {!pending && !searchError && (
+        <StudentSearchResults
+          students={students}
+          selectedStudentId={selectedStudentId}
+          noMatchMessage={noMatchMessage}
+          onSelect={onSelect}
+        />
       )}
-      {students.length > 0 && (
-        <ul className="grid min-w-0 gap-2" aria-label="Student search matches">
-          {students.map((student) => (
-            <li key={student.id} className="min-w-0">
-              <button
-                type="button"
-                aria-pressed={selectedStudentId === student.id}
-                onClick={() => onSelect(student.id)}
-                className={`grid w-full min-w-0 gap-1 rounded-ba-sm border p-3 text-left break-words ${
-                  selectedStudentId === student.id
-                    ? "border-ba-navy-800"
-                    : "border-ba-border"
-                }`}
-              >
-                <span className="font-medium">{student.name}</span>
-                <span className="text-sm break-all">Student ID: {student.student_id}</span>
-                <span className="text-sm break-all">{student.email}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function CertificateFileUploadControl({
-  id,
-  file,
-  onFileChange,
-  disabled = false,
-}: {
-  id: string;
-  file: File | null;
-  onFileChange: (file: File | null) => void;
-  disabled?: boolean;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  return (
-    <div
-      className="flex h-10 min-w-0 items-center justify-between gap-2 rounded-ba-sm border border-ba-border px-3"
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        event.preventDefault();
-        const droppedFile = event.dataTransfer.files[0];
-        if (droppedFile) onFileChange(droppedFile);
-      }}
-    >
-      <span className="min-w-0 truncate text-sm">{file?.name ?? "No file selected"}</span>
-      {file && (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          onClick={() => {
-            onFileChange(null);
-            if (inputRef.current) inputRef.current.value = "";
-          }}
-        >
-          Remove file
-        </Button>
-      )}
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={disabled}
-        onClick={() => inputRef.current?.click()}
-      >
-        Choose file
-      </Button>
-      <input
-        ref={inputRef}
-        id={id}
-        type="file"
-        className="hidden"
-        aria-label="Certificate file"
-        accept="application/pdf,image/jpeg,image/png,image/webp"
-        disabled={disabled}
-        onChange={(event) => onFileChange(event.target.files?.[0] ?? null)}
-      />
     </div>
   );
 }
@@ -276,6 +215,7 @@ function PhotoUploadControl({
   onFileChange,
   onRemoveCurrentPhoto,
   disabled = false,
+  showControlLabel = true,
 }: {
   id: string;
   file: File | null;
@@ -283,87 +223,42 @@ function PhotoUploadControl({
   onFileChange: (file: File | null) => void;
   onRemoveCurrentPhoto?: () => void;
   disabled?: boolean;
+  showControlLabel?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState("");
-
-  useEffect(() => {
-    if (file || !previewUrl) return;
-    URL.revokeObjectURL(previewUrl);
-  }, [file, previewUrl]);
 
   useEffect(() => {
     if (!previewUrl) return;
     return () => URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-  const currentPreview = file ? previewUrl : photoUrl;
   const selectFile = (nextFile: File | null) => {
     setPreviewUrl(nextFile ? URL.createObjectURL(nextFile) : "");
     onFileChange(nextFile);
   };
+  const previewSrc = file ? previewUrl : photoUrl || "/logo.webp";
 
   return (
-    <div className="grid min-w-0 gap-2">
-      <div
-        className="flex h-10 min-w-0 items-center justify-between gap-2 rounded-ba-sm border border-ba-border px-3"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          const droppedFile = event.dataTransfer.files[0];
-          if (droppedFile) selectFile(droppedFile);
-        }}
-      >
-        <span className="min-w-0 truncate text-sm">
-          {file?.name ?? (photoUrl ? "Current member photo" : "No photo selected")}
-        </span>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
-        >
-          Choose photo
-        </Button>
-        <input
-          ref={inputRef}
-          id={id}
-          className="hidden"
-          type="file"
-          aria-label="Member photo"
-          accept="image/jpeg,image/png,image/webp"
-          disabled={disabled}
-          onChange={(event) => selectFile(event.target.files?.[0] ?? null)}
-        />
-      </div>
-      {currentPreview && (
-        <div className="flex min-w-0 items-center gap-3">
-          <Image
-            src={currentPreview}
-            alt="Member photo preview"
-            width={48}
-            height={48}
-            unoptimized
-            className="h-12 w-12 shrink-0 rounded-ba-sm border border-ba-border object-cover"
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={disabled}
-            onClick={() => {
-              if (file) {
-                selectFile(null);
-                if (inputRef.current) inputRef.current.value = "";
-              } else {
-                onRemoveCurrentPhoto?.();
-              }
-            }}
-          >
-            Remove photo
-          </Button>
-        </div>
-      )}
-    </div>
+    <FileDrop
+      id={id}
+      label="Member photo"
+      urlValue=""
+      previewSrc={previewSrc}
+      selectedFileName={file?.name ?? null}
+      accept="image/jpeg,image/png,image/webp"
+      aspect="thumbnail"
+      showPreview={Boolean(file || photoUrl)}
+      showLabel={showControlLabel}
+      showUrlInput={false}
+      chooseLabel="Choose photo"
+      disabled={disabled}
+      onUrlChange={() => {}}
+      onFileSelect={selectFile}
+      onRemove={() => {
+        if (file) selectFile(null);
+        else onRemoveCurrentPhoto?.();
+      }}
+    />
   );
 }
 
@@ -419,13 +314,17 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     <Card title={certificate.student_name} description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}>
       <div className="mt-2 grid gap-2">
         {certificate.holder_institution && <p className="text-sm">{certificate.holder_institution}</p>}
-        {certificate.previous_code && (
-          <p className="text-sm">
-            Previous code: {certificate.previous_code}
-            {certificate.code_changed_by ? ` · changed by ${certificate.code_changed_by}` : ""}
-            {certificate.code_changed_at ? ` · ${new Date(certificate.code_changed_at).toLocaleString()}` : ""}
+        {(certificate.code_change_history ?? (certificate.previous_code ? [{
+          previousCode: certificate.previous_code,
+          newCode: certificate.certificate_code,
+          changedByRole: certificate.code_changed_by_role ?? "admin",
+          changedAt: certificate.code_changed_at,
+        }] : [])).map((change, index) => (
+          <p key={`${change.previousCode}-${change.changedAt ?? index}`} className="text-sm">
+            Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role
+            {change.changedAt ? ` · ${new Date(change.changedAt).toLocaleString()}` : ""}
           </p>
-        )}
+        ))}
         <p className="text-sm">
           {[certificate.trainer_name, certificate.hours ? `${certificate.hours} hours` : "", certificate.result, certificate.location, certificate.signature_name]
             .filter(Boolean)
@@ -546,13 +445,17 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       <div className="mt-2 grid gap-2">
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
         {card.member_since && <p className="text-sm">Member since {card.member_since}</p>}
-        {card.previous_code && (
-          <p className="text-sm">
-            Previous code: {card.previous_code}
-            {card.code_changed_by ? ` · changed by ${card.code_changed_by}` : ""}
-            {card.code_changed_at ? ` · ${new Date(card.code_changed_at).toLocaleString()}` : ""}
+        {(card.code_change_history ?? (card.previous_code ? [{
+          previousCode: card.previous_code,
+          newCode: card.card_code,
+          changedByRole: card.code_changed_by_role ?? "admin",
+          changedAt: card.code_changed_at,
+        }] : [])).map((change, index) => (
+          <p key={`${change.previousCode}-${change.changedAt ?? index}`} className="text-sm">
+            Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role
+            {change.changedAt ? ` · ${new Date(change.changedAt).toLocaleString()}` : ""}
           </p>
-        )}
+        ))}
         <div className="grid min-w-0 gap-2">
           <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Membership code" />
           <Button fullWidth size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
@@ -606,6 +509,9 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
   const [pending, startTransition] = useTransition();
 
   const issue = () => startTransition(async () => {
+    if (linkType === "none" && !window.confirm("Issue this certificate without linking it to a course?")) {
+      return;
+    }
     const courseLink = linkType === "course"
       ? { linkType: "course" as const, courseId }
       : linkType === "name"
@@ -678,9 +584,14 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
               <Select id="certificate-course-link" value={linkType} onChange={(event) => setLinkType(event.target.value as "course" | "name" | "none")}>
                 <option value="course">Choose an existing course</option>
                 <option value="name">Enter a course name</option>
-                <option value="none">Leave unlinked</option>
+                <option value="none">No course</option>
               </Select>
             </FormField>
+            {linkType === "none" && (
+              <p role="status" className="mt-2 text-sm">
+                This certificate will be issued without a course link.
+              </p>
+            )}
           </div>
           {linkType === "course" && (
             <div className="min-w-0 md:col-span-2">
@@ -726,15 +637,25 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           </div>
           <div className="min-w-0 md:col-span-2">
             <FormField
-              id="certificate-file"
+              id="certificate-file-file"
               label="Certificate file"
               hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
             >
-              <CertificateFileUploadControl
+              <FileDrop
                 id="certificate-file"
-                file={certificateFile}
-                onFileChange={setCertificateFile}
+                label="Certificate file"
+                urlValue=""
+                previewSrc="/logo.webp"
+                selectedFileName={certificateFile?.name ?? null}
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                showPreview={false}
+                showUrlInput={false}
+                showLabel={false}
+                chooseLabel="Choose file"
                 disabled={pending}
+                onUrlChange={() => {}}
+                onFileSelect={setCertificateFile}
+                onRemove={() => setCertificateFile(null)}
               />
             </FormField>
           </div>
@@ -754,7 +675,24 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
             </div>
           )}
           <div className="min-w-0 md:col-span-2">
-            <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (linkType === "course" && !courseId) || (linkType === "name" && !courseName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue certificate</Button>
+            <Button
+              fullWidth
+              variant="primary"
+              onClick={issue}
+              disabled={isCertificateIssueDisabled({
+                pending,
+                holderType,
+                studentId,
+                holderName,
+                linkType,
+                courseId,
+                courseName,
+                codeMode,
+                customCode,
+              })}
+            >
+              Issue certificate
+            </Button>
           </div>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
@@ -848,7 +786,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           </div>
           <div className="min-w-0 md:col-span-2">
             <FormField
-              id="card-member-photo"
+              id="card-member-photo-file"
               label="Member photo"
               hint="Optional. JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
             >
@@ -857,6 +795,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
                 file={photoFile}
                 photoUrl={null}
                 onFileChange={setPhotoFile}
+                showControlLabel={false}
               />
             </FormField>
           </div>

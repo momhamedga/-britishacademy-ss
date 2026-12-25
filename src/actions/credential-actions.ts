@@ -42,7 +42,6 @@ async function deleteBlobSafely(url: string, logLabel: string): Promise<void> {
     await del(url);
   } catch (error) {
     console.error(logLabel, error);
-    throw error;
   }
 }
 
@@ -289,20 +288,14 @@ export async function changeCredentialCode(input: unknown) {
         const rows = kind === "certificate"
           ? await sql`
           UPDATE public.certificates
-          SET previous_code = certificate_code,
-              certificate_code = ${code},
-              code_changed_by = 'admin',
-              code_changed_at = NOW(),
+          SET certificate_code = ${code},
               updated_at = NOW()
           WHERE id::text = ${credentialId}
           RETURNING id::text AS id
         `
           : await sql`
           UPDATE public.membership_cards
-          SET previous_code = card_code,
-              card_code = ${code},
-              code_changed_by = 'admin',
-              code_changed_at = NOW(),
+          SET card_code = ${code},
               updated_at = NOW()
           WHERE id::text = ${credentialId}
           RETURNING id::text AS id

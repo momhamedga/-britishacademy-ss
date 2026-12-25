@@ -18,7 +18,9 @@ export default async function MembershipCardsAdminPage() {
     photo_url: string | null;
     previous_code: string | null;
     code_changed_by: string | null;
+    code_changed_by_role: string | null;
     code_changed_at: string | null;
+    code_change_history: { previousCode: string; newCode: string; changedByRole: string; changedAt: string | null }[] | null;
     revoked_at: string | null;
   }[] = [];
   try {
@@ -26,7 +28,8 @@ export default async function MembershipCardsAdminPage() {
       SELECT mc.id::text AS id,
              COALESCE(s.name, mc.holder_name, 'Unknown holder') AS student_name,
              mc.card_code, mc.validity_end, mc.member_since, mc.holder_institution,
-             mc.photo_url, mc.previous_code, mc.code_changed_by, mc.code_changed_at,
+             mc.photo_url, mc.previous_code, mc.code_changed_by, mc.code_changed_by_role,
+             mc.code_changed_at, mc.code_change_history,
              mc.revoked_at
       FROM public.membership_cards mc
       LEFT JOIN public.students s ON s.id = mc.student_id
@@ -39,7 +42,8 @@ export default async function MembershipCardsAdminPage() {
                mc.validity_end, NULL::date AS member_since,
                NULL::text AS holder_institution, NULL::text AS photo_url,
                NULL::text AS previous_code, NULL::text AS code_changed_by,
-               NULL::timestamptz AS code_changed_at, mc.revoked_at
+               NULL::text AS code_changed_by_role, NULL::timestamptz AS code_changed_at,
+               NULL::jsonb AS code_change_history, mc.revoked_at
         FROM public.membership_cards mc
         JOIN public.students s ON s.id = mc.student_id
         ORDER BY mc.issued_at DESC

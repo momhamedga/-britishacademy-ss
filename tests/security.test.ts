@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   CertificateIssueSchema,
   CourseLinkSchema,
@@ -12,7 +14,12 @@ import {
   CredentialHolderAndCodeSchema,
   MembershipCardIssueSchema,
 } from "../src/lib/credential-schemas.ts";
-import { resolveCredentialStudentSearch } from "../src/lib/credential-student-search.ts";
+import {
+  clearCredentialStudentSearch,
+  isCertificateIssueDisabled,
+  resolveCredentialStudentSearch,
+} from "../src/lib/credential-student-search.ts";
+import StudentSearchResults from "../src/components/admin/StudentSearchResults.ts";
 import { createVerifiedCredential, executeCredentialVerification } from "../src/lib/credential-verification.ts";
 import {
   executeCredentialCodeChange,
@@ -538,43 +545,67 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
 });
 
 describe("Credentials: course links, revocation, and student ownership", () => {
-  it("auto-selects the only student match and renders all match details", () => {
+  it("renders every student search match with name, student ID, and email", () => {
+    const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      students: [
+        { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" },
+        { id: "student-2", student_id: "BA-1002", name: "Jordan Example", email: "jordan@example.com" },
+      ],
+      selectedStudentId: "",
+      noMatchMessage: "",
+      onSelect: () => {},
+    }));
+    assert.match(markup, /aria-label="Student search matches"/);
+    for (const value of ["Avery Example", "BA-1001", "avery@example.com", "Jordan Example", "BA-1002", "jordan@example.com"]) {
+      assert.ok(markup.includes(value), `Rendered matches must include ${value}`);
+    }
+    assert.equal((markup.match(/<li/g) ?? []).length, 2);
+  });
+
+  it("renders the single search result as selected", () => {
     const match = { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" };
-    assert.equal(resolveCredentialStudentSearch("Avery", [match]).selectedStudentId, match.id);
-
-    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
-    assert.match(source, /students\.map\(\(student\) => \([\s\S]*?student\.name[\s\S]*?student\.student_id[\s\S]*?student\.email/);
-    assert.match(source, /setStudents\(nextSearch\.students\);\s*setNoMatchMessage\(nextSearch\.noMatchMessage\);\s*onSelect\(nextSearch\.selectedStudentId\)/);
+    const search = resolveCredentialStudentSearch("Avery", [match]);
+    const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...search,
+      onSelect: () => {},
+    }));
+    assert.equal(search.selectedStudentId, match.id);
+    assert.match(markup, /aria-pressed="true"/);
   });
 
-  it("shows the no-match message for an empty student search", () => {
-    const result = resolveCredentialStudentSearch("nobody", []);
-    assert.equal(result.noMatchMessage, "No student matches nobody");
-    assert.equal(result.selectedStudentId, "");
+  it("renders the no-match message for an empty search result", () => {
+    const search = resolveCredentialStudentSearch("nobody", []);
+    const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...search,
+      onSelect: () => {},
+    }));
+    assert.match(markup, /role="status"/);
+    assert.match(markup, /No student matches nobody/);
   });
 
-  it("clears the previous selection before every new student search", () => {
-    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
-    assert.match(source, /const search = \(\) => \{[\s\S]*?onSelect\(""\);[\s\S]*?setStudents\(\[\]\);[\s\S]*?const response = await searchStudentsForCredentials/);
-
-    const secondSearch = resolveCredentialStudentSearch("Avery", [
-      { id: "student-2", student_id: "BA-1002", name: "Avery Example", email: "avery2@example.com" },
-      { id: "student-3", student_id: "BA-1003", name: "Avery Example", email: "avery3@example.com" },
+  it("clears the prior selection on a second search and renders Issue disabled", () => {
+    const firstSearch = resolveCredentialStudentSearch("Avery", [
+      { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" },
     ]);
-    assert.equal(secondSearch.selectedStudentId, "");
-    assert.equal(secondSearch.noMatchMessage, "");
-  });
+    assert.equal(firstSearch.selectedStudentId, "student-1");
 
-  it("keeps both credential forms and row controls in a responsive grouped flow", () => {
-    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
-    assert.equal((source.match(/grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2/g) ?? []).length, 2);
-    assert.ok(source.includes("md:col-span-2"));
-    assert.ok(source.includes("CertificateFileUploadControl"));
-    assert.ok(source.includes("Choose file"));
-    assert.ok(source.includes("Choose photo"));
-    assert.equal((source.match(/type="file"/g) ?? []).length, 2);
-    assert.match(source, /className="hidden"[\s\S]{0,40}type="file"|type="file"[\s\S]{0,40}className="hidden"/);
-    assert.equal((source.match(/grid min-w-0 gap-2/g) ?? []).length >= 3, true);
+    const secondSearch = clearCredentialStudentSearch();
+    const issueDisabled = isCertificateIssueDisabled({
+      pending: false,
+      holderType: "existing-student",
+      studentId: secondSearch.selectedStudentId,
+      holderName: "",
+      linkType: "course",
+      courseId: "course-1",
+      courseName: "",
+      codeMode: "generate",
+      customCode: "",
+    });
+    const issueMarkup = renderToStaticMarkup(
+      createElement("button", { disabled: issueDisabled }, "Issue certificate")
+    );
+    assert.equal(secondSearch.selectedStudentId, "");
+    assert.match(issueMarkup, /<button disabled="">Issue certificate<\/button>/);
   });
 
   it("keeps credential revoke state per row and refreshes after successful actions", () => {

@@ -5,8 +5,9 @@ Run migrations in numeric order against the existing production schema, before d
 1. Run `001_add_certificate_card_revocation.sql`.
 2. Run `002_standalone_credential_holders.sql`.
 3. Run `003_credential_code_audit_and_hours.sql`.
+4. Run `004_credential_code_history.sql`.
 
-`002_standalone_credential_holders.sql` assumes the existing production schema and the tables and columns added by migration 001. It also backfills a shared code registry and adds triggers to prevent certificate and membership codes from colliding. `003_credential_code_audit_and_hours.sql` adds code-change audit fields and a database hours check. All three migrations must be applied before deploying the corresponding application code.
+`002_standalone_credential_holders.sql` assumes the existing production schema and the tables and columns added by migration 001. It also backfills a shared code registry and adds triggers to prevent certificate and membership codes from colliding. `003_credential_code_audit_and_hours.sql` adds code-change audit fields and a database hours check. `004_credential_code_history.sql` backfills the existing latest code-change record and retains up to ten subsequent changes, recording the admin role because the session has no per-person identity. All four migrations must be applied before deploying the corresponding application code.
 
 Before applying migration 001, run this certificate-code pre-flight query:
 
@@ -31,4 +32,12 @@ FROM public.membership_cards;
 
 It must return no rows. If it returns any, stop before migration 002 and assign one of the colliding credentials a distinct, unused code while retaining both records. Rerun the query until it returns no rows. Migration 002 repeats this check and raises a clear exception rather than silently omitting a colliding code from the registry.
 
-Migration 001 assumes the existing production `public.students`, `public.courses`, `public.student_courses`, and `public.certificates` schema. Migrations 002 and 003 assume that same existing schema plus all preceding migrations. All migrations are additive and do not rename or drop existing tables or columns.
+Migration 001 assumes the existing production `public.students`, `public.courses`, `public.student_courses`, and `public.certificates` schema. Migrations 002 through 004 assume that same existing schema plus all preceding migrations. All migrations are additive and do not rename or drop existing tables or columns.
+
+To run the database constraint checks against a PostgreSQL instance after applying migrations 001 through 004, run:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/credential-constraints.sql
+```
+
+In PowerShell, use `psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f tests/credential-constraints.sql`. The script clones the constrained table definitions into temporary tables and verifies standalone/student holders, both/neither rejection on both credential tables, and rejection of certificate hours above 1000. It does not insert test credentials into the source tables.
