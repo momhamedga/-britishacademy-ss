@@ -3,8 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  changeCredentialCode,
   issueCertificate,
   issueMembershipCard,
+  replaceMembershipCardPhoto,
   revokeCertificate,
   revokeMembershipCard,
   searchStudentsForCredentials,
@@ -23,6 +25,12 @@ interface CertificateOption {
   student_name: string;
   course_name: string;
   certificate_code: string;
+  holder_institution: string | null;
+  trainer_name: string | null;
+  hours: number | string | null;
+  result: string | null;
+  location: string | null;
+  signature_name: string | null;
   revoked_at: string | null;
 }
 
@@ -31,6 +39,9 @@ interface CardOption {
   student_name: string;
   card_code: string;
   validity_end: string | null;
+  member_since: string | null;
+  holder_institution: string | null;
+  photo_url: string | null;
   revoked_at: string | null;
 }
 
@@ -42,6 +53,8 @@ function revokeErrorMessage(error: string | undefined) {
       return "You are not authorized to revoke this credential.";
     case "NOT_FOUND":
       return "The credential was not found. Refresh the page and try again.";
+    case "CODE_ALREADY_IN_USE":
+      return "That code is already assigned to another credential.";
     case "CERTIFICATE_REVOKE_FAILED":
       return "The certificate could not be revoked. Please try again.";
     case "MEMBERSHIP_CARD_REVOKE_FAILED":
@@ -51,10 +64,46 @@ function revokeErrorMessage(error: string | undefined) {
   }
 }
 
+function issueErrorMessage(error: string | undefined) {
+  switch (error) {
+    case "INVALID_INPUT":
+      return "Check the required fields and try again.";
+    case "CODE_ALREADY_IN_USE":
+      return "That code is already assigned to another credential.";
+    case "COURSE_NOT_COMPLETED":
+      return "The selected student has not completed that course.";
+    case "COURSE_NOT_FOUND":
+      return "The selected course could not be found.";
+    case "CERTIFICATE_CODE_GENERATION_FAILED":
+    case "CARD_CODE_GENERATION_FAILED":
+      return "A unique code could not be generated. Please try again.";
+    default:
+      return "The credential could not be issued. Please try again.";
+  }
+}
+
+function changeCodeErrorMessage(error: string | undefined) {
+  switch (error) {
+    case "INVALID_INPUT":
+      return "Enter a code between 1 and 64 characters.";
+    case "UNAUTHORIZED":
+      return "You are not authorized to change this code.";
+    case "NOT_FOUND":
+      return "The credential was not found. Refresh the page and try again.";
+    case "CODE_ALREADY_IN_USE":
+      return "That code is already assigned to another credential.";
+    default:
+      return "The credential code could not be changed. Please try again.";
+  }
+}
+
 function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
   const [error, setError] = useState("");
+  const [code, setCode] = useState(certificate.certificate_code);
+  const [codeMessage, setCodeMessage] = useState("");
+  const [isSavingCode, setIsSavingCode] = useState(false);
 
   const revoke = async () => {
     if (isRevoking || certificate.revoked_at) return;
@@ -75,8 +124,42 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     }
   };
 
+  const updateCode = async () => {
+    setIsSavingCode(true);
+    setCodeMessage("");
+    try {
+      const result = await changeCredentialCode({
+        kind: "certificate",
+        credentialId: certificate.id,
+        code,
+      });
+      if (result.success) {
+        router.refresh();
+      } else {
+        setCodeMessage(changeCodeErrorMessage(result.error));
+      }
+    } catch {
+      setCodeMessage("The certificate code could not be changed. Please try again.");
+    } finally {
+      setIsSavingCode(false);
+    }
+  };
+
   return (
     <Card title={certificate.student_name} description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}>
+      <div className="mt-2 grid gap-2">
+        {certificate.holder_institution && <p className="text-sm">{certificate.holder_institution}</p>}
+        <p className="text-sm">
+          {[certificate.trainer_name, certificate.hours ? `${certificate.hours} hours` : "", certificate.result, certificate.location, certificate.signature_name]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <div className="flex gap-2">
+          <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Certificate code" />
+          <Button size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
+        </div>
+        {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
+      </div>
       {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
       <Button
         variant="danger"
@@ -94,6 +177,12 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
   const [error, setError] = useState("");
+  const [code, setCode] = useState(card.card_code);
+  const [codeMessage, setCodeMessage] = useState("");
+  const [isSavingCode, setIsSavingCode] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoMessage, setPhotoMessage] = useState("");
+  const [isSavingPhoto, setIsSavingPhoto] = useState(false);
 
   const revoke = async () => {
     if (isRevoking || card.revoked_at) return;
@@ -114,8 +203,62 @@ function MembershipCardRow({ card }: { card: CardOption }) {
     }
   };
 
+  const updateCode = async () => {
+    setIsSavingCode(true);
+    setCodeMessage("");
+    try {
+      const result = await changeCredentialCode({
+        kind: "membership-card",
+        credentialId: card.id,
+        code,
+      });
+      if (result.success) {
+        router.refresh();
+      } else {
+        setCodeMessage(changeCodeErrorMessage(result.error));
+      }
+    } catch {
+      setCodeMessage("The membership number could not be changed. Please try again.");
+    } finally {
+      setIsSavingCode(false);
+    }
+  };
+
+  const updatePhoto = async () => {
+    if (!photoFile) return;
+    setIsSavingPhoto(true);
+    setPhotoMessage("");
+    try {
+      const result = await replaceMembershipCardPhoto({ cardId: card.id, photoFile });
+      if (result.success) {
+        setPhotoFile(null);
+        router.refresh();
+      } else {
+        setPhotoMessage("The member photo could not be replaced. Please try again.");
+      }
+    } catch {
+      setPhotoMessage("The member photo could not be replaced. Please try again.");
+    } finally {
+      setIsSavingPhoto(false);
+    }
+  };
+
   return (
     <Card title={card.student_name} description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}>
+      <div className="mt-2 grid gap-2">
+        {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
+        {card.member_since && <p className="text-sm">Member since {card.member_since}</p>}
+        <div className="flex gap-2">
+          <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Membership code" />
+          <Button size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
+        </div>
+        {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
+        <div className="grid gap-2">
+          <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)} aria-label="Replace member photo" />
+          <Button size="sm" disabled={isSavingPhoto || !photoFile} loading={isSavingPhoto} onClick={() => { void updatePhoto(); }}>Replace photo</Button>
+        </div>
+        {photoMessage && <p role="alert" className="text-sm">{photoMessage}</p>}
+      </div>
       {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
       <Button
         variant="danger"
@@ -130,12 +273,22 @@ function MembershipCardRow({ card }: { card: CardOption }) {
 }
 
 export function CertificatesAdmin({ courses, certificates }: { courses: CourseOption[]; certificates: CertificateOption[] }) {
+  const [holderType, setHolderType] = useState<"existing-student" | "new-person">("existing-student");
   const [studentQuery, setStudentQuery] = useState("");
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [studentId, setStudentId] = useState("");
+  const [holderName, setHolderName] = useState("");
+  const [holderInstitution, setHolderInstitution] = useState("");
   const [linkType, setLinkType] = useState<"course" | "name" | "none">("course");
   const [courseId, setCourseId] = useState("");
   const [courseName, setCourseName] = useState("");
+  const [trainerName, setTrainerName] = useState("");
+  const [hours, setHours] = useState("");
+  const [result, setResult] = useState("");
+  const [location, setLocation] = useState("");
+  const [signatureName, setSignatureName] = useState("");
+  const [codeMode, setCodeMode] = useState<"generate" | "custom">("generate");
+  const [customCode, setCustomCode] = useState("");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -150,8 +303,21 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
       : linkType === "name"
         ? { linkType: "name" as const, courseName }
         : { linkType: "none" as const };
-    const result = await issueCertificate({ studentId, courseLink });
-    setMessage(result.success ? `Issued ${result.certificateCode ?? ""}` : (result.error ?? "FAILED"));
+    const response = await issueCertificate({
+      holderType,
+      studentId: holderType === "existing-student" ? studentId : undefined,
+      holderName: holderType === "new-person" ? holderName : undefined,
+      holderInstitution: holderInstitution || null,
+      courseLink,
+      trainerName: trainerName || null,
+      hours: hours ? Number(hours) : null,
+      result: result || null,
+      location: location || null,
+      signatureName: signatureName || null,
+      codeMode,
+      customCode: codeMode === "custom" ? customCode : undefined,
+    });
+    setMessage(response.success ? `Issued ${response.certificateCode ?? ""}` : issueErrorMessage(response.error));
   });
 
   return (
@@ -159,20 +325,41 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
       <PageHeader title="Certificates" description="Issue and revoke student certificates." />
       <Card title="Issue certificate">
         <div className="grid gap-3 md:grid-cols-2">
-          <Input value={studentQuery} onChange={(event) => setStudentQuery(event.target.value)} placeholder="Search student" />
-          <Button onClick={search} disabled={pending || !studentQuery}>Search</Button>
-          <Select value={studentId} onChange={(event) => setStudentId(event.target.value)}>
-            <option value="">Select student</option>
-            {students.map((student) => <option key={student.id} value={student.id}>{student.name} ({student.student_id})</option>)}
+          <Select value={holderType} onChange={(event) => setHolderType(event.target.value as "existing-student" | "new-person")}>
+            <option value="existing-student">Existing student</option>
+            <option value="new-person">New person, no account</option>
           </Select>
+          {holderType === "existing-student" ? (
+            <>
+              <Input value={studentQuery} onChange={(event) => setStudentQuery(event.target.value)} placeholder="Search student" />
+              <Button onClick={search} disabled={pending || !studentQuery}>Search</Button>
+              <Select value={studentId} onChange={(event) => setStudentId(event.target.value)}>
+                <option value="">Select student</option>
+                {students.map((student) => <option key={student.id} value={student.id}>{student.name} ({student.student_id})</option>)}
+              </Select>
+            </>
+          ) : (
+            <Input value={holderName} onChange={(event) => setHolderName(event.target.value)} placeholder="Holder name" maxLength={200} />
+          )}
+          <Input value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} placeholder="Institution" maxLength={200} />
           <Select value={linkType} onChange={(event) => setLinkType(event.target.value as "course" | "name" | "none")}>
             <option value="course">Existing course</option>
             <option value="name">Free-text course name</option>
             <option value="none">Unlinked</option>
           </Select>
           {linkType === "course" && <Select value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="">Select course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</Select>}
-          {linkType === "name" && <Input value={courseName} onChange={(event) => setCourseName(event.target.value)} placeholder="Course name" />}
-          <Button variant="primary" onClick={issue} disabled={pending || !studentId || (linkType === "course" && !courseId) || (linkType === "name" && !courseName)}>Issue certificate</Button>
+          {linkType === "name" && <Input value={courseName} onChange={(event) => setCourseName(event.target.value)} placeholder="Course or qualification name" maxLength={200} />}
+          <Input value={trainerName} onChange={(event) => setTrainerName(event.target.value)} placeholder="Trainer name" maxLength={200} />
+          <Input type="number" min="0.01" step="0.01" value={hours} onChange={(event) => setHours(event.target.value)} placeholder="Hours" />
+          <Input value={result} onChange={(event) => setResult(event.target.value)} placeholder="Result" maxLength={200} />
+          <Input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Location" maxLength={200} />
+          <Input value={signatureName} onChange={(event) => setSignatureName(event.target.value)} placeholder="Signature name" maxLength={200} />
+          <Select value={codeMode} onChange={(event) => setCodeMode(event.target.value as "generate" | "custom")}>
+            <option value="generate">Generate code automatically</option>
+            <option value="custom">Enter code</option>
+          </Select>
+          {codeMode === "custom" && <Input value={customCode} onChange={(event) => setCustomCode(event.target.value)} placeholder="Certificate code" maxLength={64} />}
+          <Button variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (linkType === "course" && !courseId) || (linkType === "name" && !courseName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue certificate</Button>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>
@@ -186,10 +373,17 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
 }
 
 export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
+  const [holderType, setHolderType] = useState<"existing-student" | "new-person">("existing-student");
   const [query, setQuery] = useState("");
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [studentId, setStudentId] = useState("");
+  const [holderName, setHolderName] = useState("");
+  const [holderInstitution, setHolderInstitution] = useState("");
   const [validityEnd, setValidityEnd] = useState("");
+  const [memberSince, setMemberSince] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [codeMode, setCodeMode] = useState<"generate" | "custom">("generate");
+  const [customCode, setCustomCode] = useState("");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -199,8 +393,18 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   });
 
   const issue = () => startTransition(async () => {
-    const result = await issueMembershipCard({ studentId, validityEnd: validityEnd || null });
-    setMessage(result.success ? `Issued ${result.cardCode ?? ""}` : (result.error ?? "FAILED"));
+    const response = await issueMembershipCard({
+      holderType,
+      studentId: holderType === "existing-student" ? studentId : undefined,
+      holderName: holderType === "new-person" ? holderName : undefined,
+      holderInstitution: holderInstitution || null,
+      validityEnd: validityEnd || null,
+      memberSince: memberSince || null,
+      photoFile,
+      codeMode,
+      customCode: codeMode === "custom" ? customCode : undefined,
+    });
+    setMessage(response.success ? `Issued ${response.cardCode ?? ""}` : issueErrorMessage(response.error));
   });
 
   return (
@@ -208,11 +412,30 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
       <PageHeader title="Membership Cards" description="Issue and revoke membership cards." />
       <Card title="Issue membership card">
         <div className="grid gap-3 md:grid-cols-2">
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search student" />
-          <Button onClick={search} disabled={pending || !query}>Search</Button>
-          <Select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.name} ({student.student_id})</option>)}</Select>
-          <Input type="date" value={validityEnd} onChange={(event) => setValidityEnd(event.target.value)} />
-          <Button variant="primary" onClick={issue} disabled={pending || !studentId}>Issue card</Button>
+          <Select value={holderType} onChange={(event) => setHolderType(event.target.value as "existing-student" | "new-person")}>
+            <option value="existing-student">Existing student</option>
+            <option value="new-person">New person, no account</option>
+          </Select>
+          {holderType === "existing-student" ? (
+            <>
+              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search student" />
+              <Button onClick={search} disabled={pending || !query}>Search</Button>
+              <Select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.name} ({student.student_id})</option>)}</Select>
+            </>
+          ) : (
+            <Input value={holderName} onChange={(event) => setHolderName(event.target.value)} placeholder="Holder name" maxLength={200} />
+          )}
+          <Input value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} placeholder="Institution" maxLength={200} />
+          <Input type="date" value={memberSince} onChange={(event) => setMemberSince(event.target.value)} aria-label="Member since" />
+          <Input type="date" value={validityEnd} onChange={(event) => setValidityEnd(event.target.value)} aria-label="Expiry date" />
+          <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)} aria-label="Member photo" />
+          <p className="text-sm">JPG, PNG, or WebP photo, up to 4 MB.</p>
+          <Select value={codeMode} onChange={(event) => setCodeMode(event.target.value as "generate" | "custom")}>
+            <option value="generate">Generate code automatically</option>
+            <option value="custom">Enter code</option>
+          </Select>
+          {codeMode === "custom" && <Input value={customCode} onChange={(event) => setCustomCode(event.target.value)} placeholder="Membership code" maxLength={64} />}
+          <Button variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || !photoFile || (codeMode === "custom" && !customCode.trim())}>Issue card</Button>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>

@@ -7,6 +7,14 @@ export interface CredentialVerificationRecord {
   course_title?: string | null;
   certificate_url?: string | null;
   card_url?: string | null;
+  holder_institution?: string | null;
+  trainer_name?: string | null;
+  hours?: number | string | null;
+  result?: string | null;
+  location?: string | null;
+  signature_name?: string | null;
+  member_since?: string | Date | null;
+  photo_url?: string | null;
   validity_end?: string | Date | null;
   holder_name: string;
 }
@@ -61,12 +69,22 @@ export function createVerifiedCredential(
     kind,
     revoked,
     holderName: row.holder_name,
+    holderInstitution: row.holder_institution ?? null,
     purpose: kind === "certificate"
       ? row.course_name || row.course_title || "Certificate"
       : "Membership Card",
+    trainerName: kind === "certificate" ? row.trainer_name ?? null : null,
+    hours: kind === "certificate" ? row.hours ?? null : null,
+    result: kind === "certificate" ? row.result ?? null : null,
+    location: kind === "certificate" ? row.location ?? null : null,
+    certificateNumber: row.certificate_code ?? row.card_code ?? null,
+    signatureName: kind === "certificate" ? row.signature_name ?? null : null,
+    memberSince: kind === "membership-card" ? row.member_since ?? null : null,
     issuedAt: row.issued_at,
+    expiry: kind === "membership-card" ? row.validity_end ?? null : null,
     validity: revoked ? "Revoked" : expired ? "Expired" : "Valid",
     code: kind === "certificate" ? row.certificate_code : row.card_code,
     assetUrl,
+    photoUrl: kind === "membership-card" ? row.photo_url ?? null : null,
   };
 }

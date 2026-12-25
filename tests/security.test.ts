@@ -4,8 +4,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
-import { CourseLinkSchema } from "../src/lib/credential-schemas.ts";
-import { executeCredentialVerification } from "../src/lib/credential-verification.ts";
+import {
+  CertificateIssueSchema,
+  CourseLinkSchema,
+  CredentialCodeSelectionSchema,
+  CredentialHolderAndCodeSchema,
+  MembershipCardIssueSchema,
+} from "../src/lib/credential-schemas.ts";
+import { createVerifiedCredential, executeCredentialVerification } from "../src/lib/credential-verification.ts";
 import {
   buildStudentCertificatesQuery,
   buildStudentMembershipCardQuery,
@@ -48,6 +54,31 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.deepEqual(res.completedLessons, ["l-1"]);
     assert.equal(res.progress, 33);
     assert.equal(res.shouldIssueCertificate, false);
+  });
+
+  it("validates membership card dates and requires an accepted member photo", () => {
+    const holder = {
+      holderType: "new-person",
+      holderName: "Taylor Example",
+      codeMode: "generate",
+      memberSince: "2025-01-01",
+      validityEnd: null,
+    };
+    const photoFile = new File(["photo"], "member.png", { type: "image/png" });
+    assert.equal(MembershipCardIssueSchema.safeParse({ ...holder, photoFile }).success, true);
+    assert.equal(MembershipCardIssueSchema.safeParse({ ...holder, photoFile: new File(["photo"], "member.svg", { type: "image/svg+xml" }) }).success, false);
+    assert.equal(MembershipCardIssueSchema.safeParse(holder).success, false);
+
+    const action = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    const photoAction = action.slice(action.indexOf("export async function replaceMembershipCardPhoto"));
+    assert.match(photoAction, /if \(!\(await isAdminAuthorized\(\)\)\)[\s\S]*MembershipPhotoUpdateSchema\.safeParse/);
+    assert.match(photoAction, /await put\([\s\S]*SET photo_url = \$\{photo\.url\}/);
+
+    const adminUi = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    assert.ok(adminUi.includes("Existing student"));
+    assert.ok(adminUi.includes("New person, no account"));
+    assert.ok(adminUi.includes("memberSince"));
+    assert.ok(adminUi.includes("photoFile"));
   });
 
   it("tracks duplicate lesson titles independently by lesson.id so certificates still unlock", () => {
@@ -551,6 +582,131 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.equal(CourseLinkSchema.safeParse({ linkType: "none" }).success, true);
   });
 
+  it("validates student and standalone holders while rejecting both/neither", () => {
+    const studentHolder = {
+      holderType: "existing-student",
+      studentId: "11111111-1111-4111-8111-111111111111",
+      codeMode: "generate",
+    };
+    const standaloneHolder = {
+      holderType: "new-person",
+      holderName: "Taylor Example",
+      codeMode: "generate",
+    };
+    assert.equal(CredentialHolderAndCodeSchema.safeParse(studentHolder).success, true);
+    assert.equal(CredentialHolderAndCodeSchema.safeParse(standaloneHolder).success, true);
+    assert.equal(CredentialHolderAndCodeSchema.safeParse({ holderType: "existing-student", codeMode: "generate" }).success, false);
+    assert.equal(CredentialHolderAndCodeSchema.safeParse({
+      ...standaloneHolder,
+      studentId: "11111111-1111-4111-8111-111111111111",
+    }).success, false);
+
+    const migration = readFileSync(resolve("migrations/002_standalone_credential_holders.sql"), "utf8");
+    assert.match(migration, /CHECK\s*\(\s*\(student_id IS NOT NULL AND NULLIF\(BTRIM\(holder_name\), ''\) IS NULL\)\s*OR\s*\(student_id IS NULL AND NULLIF\(BTRIM\(holder_name\), ''\) IS NOT NULL\)/);
+    assert.ok(migration.includes("certificates_holder_identity_check"));
+    assert.ok(migration.includes("membership_cards_holder_identity_check"));
+    assert.equal((migration.match(/NULLIF\(BTRIM\(holder_name\), ''\) IS NULL/g) ?? []).length, 2);
+  });
+
+  it("accepts generated or validated custom codes and rejects duplicate custom codes", () => {
+    assert.equal(CredentialCodeSelectionSchema.safeParse({ codeMode: "generate" }).success, true);
+    const customCode = CredentialCodeSelectionSchema.safeParse({ codeMode: "custom", customCode: "  BAA-2026-01  " });
+    assert.equal(customCode.success, true);
+    if (customCode.success) assert.equal(customCode.data.customCode, "BAA-2026-01");
+    assert.equal(CredentialCodeSelectionSchema.safeParse({ codeMode: "custom", customCode: "A".repeat(65) }).success, false);
+    assert.equal(CertificateIssueSchema.safeParse({
+      holderType: "existing-student",
+      studentId: "11111111-1111-4111-8111-111111111111",
+      courseLink: { linkType: "none" },
+      codeMode: "generate",
+    }).success, true);
+    assert.equal(CertificateIssueSchema.safeParse({
+      holderType: "new-person",
+      holderName: "Taylor Example",
+      courseLink: { linkType: "none" },
+      codeMode: "custom",
+      customCode: "BAA-2026-01",
+    }).success, true);
+    assert.equal(CredentialHolderAndCodeSchema.safeParse({
+      holderType: "existing-student",
+      studentId: "11111111-1111-4111-8111-111111111111",
+      codeMode: "generate",
+      customCode: "CLIENT-CODE",
+    }).success, false);
+
+    const action = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    assert.ok(action.includes('function generateCode(prefix: "BA-CERT" | "BA-CARD")'));
+    assert.equal((action.match(/if \(customCode && await credentialCodeExists\(customCode\)\)/g) ?? []).length, 2);
+    assert.match(action, /SELECT 1 FROM public\.certificates WHERE certificate_code = \$\{code\}\s*UNION ALL\s*SELECT 1 FROM public\.membership_cards WHERE card_code = \$\{code\}/);
+    assert.ok(action.includes('return { success: false, error: "CODE_ALREADY_IN_USE" }'));
+  });
+
+  it("allows only an admin to change a credential code on the server", () => {
+    const action = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    const changeCode = action.slice(
+      action.indexOf("export async function changeCredentialCode"),
+      action.indexOf("export async function replaceMembershipCardPhoto")
+    );
+    assert.match(changeCode, /if \(!\(await isAdminAuthorized\(\)\)\) return \{ success: false, error: "UNAUTHORIZED" \};[\s\S]*CredentialCodeUpdateSchema\.safeParse/);
+    assert.match(changeCode, /UPDATE public\.certificates[\s\S]*SET certificate_code/);
+    assert.match(changeCode, /UPDATE public\.membership_cards[\s\S]*SET card_code/);
+  });
+
+  it("queries joined student names or standalone holder details for public verification", () => {
+    const action = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    assert.match(action, /COALESCE\(s\.name, cert\.holder_name\) AS holder_name/);
+    assert.match(action, /LEFT JOIN public\.students s ON s\.id = cert\.student_id/);
+    assert.match(action, /cert\.holder_institution, cert\.trainer_name, cert\.hours/);
+    assert.match(action, /cert\.result, cert\.location, cert\.signature_name/);
+    assert.match(action, /COALESCE\(s\.name, mc\.holder_name\) AS holder_name/);
+    assert.match(action, /mc\.member_since/);
+    assert.match(action, /mc\.photo_url/);
+  });
+
+  it("returns the added certificate and membership-card fields from verification", () => {
+    const certificate = createVerifiedCredential("certificate", {
+      certificate_code: "CERT-2026",
+      issued_at: "2026-12-24T00:00:00Z",
+      revoked_at: null,
+      holder_name: "Taylor Example",
+      holder_institution: "Example Institute",
+      course_name: "Safety Leadership",
+      trainer_name: "Jordan Trainer",
+      hours: 16,
+      result: "Pass",
+      location: "London",
+      signature_name: "Casey Director",
+    });
+    assert.equal(certificate.holderName, "Taylor Example");
+    assert.equal(certificate.holderInstitution, "Example Institute");
+    assert.equal(certificate.purpose, "Safety Leadership");
+    assert.equal(certificate.trainerName, "Jordan Trainer");
+    assert.equal(certificate.hours, 16);
+    assert.equal(certificate.result, "Pass");
+    assert.equal(certificate.location, "London");
+    assert.equal(certificate.certificateNumber, "CERT-2026");
+    assert.equal(certificate.signatureName, "Casey Director");
+    assert.equal(certificate.validity, "Valid");
+
+    const card = createVerifiedCredential("membership-card", {
+      card_code: "MEM-2026",
+      issued_at: "2026-12-24T00:00:00Z",
+      revoked_at: null,
+      validity_end: "2027-12-31",
+      member_since: "2025-01-01",
+      photo_url: "https://example.test/member.png",
+      holder_name: "Taylor Example",
+      holder_institution: "Example Institute",
+    });
+    assert.equal(card.holderName, "Taylor Example");
+    assert.equal(card.holderInstitution, "Example Institute");
+    assert.equal(card.certificateNumber, "MEM-2026");
+    assert.equal(card.memberSince, "2025-01-01");
+    assert.equal(card.expiry, "2027-12-31");
+    assert.equal(card.photoUrl, "https://example.test/member.png");
+    assert.equal(card.validity, "Valid");
+  });
+
   it("verification marks revoked records and withholds their file URLs", async () => {
     const revokedCertificate = await executeCredentialVerification("BA-CERT-REVOKED", {
       peekLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
@@ -604,7 +760,7 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     const membershipQuery = buildStudentMembershipCardQuery(studentId);
     assert.equal(
       membershipQuery.text.replace(/\s+/g, " ").trim(),
-      "SELECT card_code, card_url, validity_end, issued_at, revoked_at FROM public.membership_cards WHERE student_id = $1::uuid ORDER BY issued_at DESC LIMIT 1"
+      "SELECT card_code, card_url, photo_url, holder_institution, member_since, validity_end, issued_at, revoked_at FROM public.membership_cards WHERE student_id = $1::uuid ORDER BY issued_at DESC LIMIT 1"
     );
     assert.deepEqual(membershipQuery.params, [studentId]);
     const cardClientSource = readFileSync(resolve("src/app/(portal)/dashboard/MembershipCard/MembershipCardClient.tsx"), "utf8");
@@ -620,6 +776,37 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     const instructions = readFileSync(resolve("migrations/README.md"), "utf8");
     assert.ok(instructions.includes("before deploying"));
     assert.ok(instructions.includes("SELECT certificate_code, count(*)"));
+  });
+
+  it("ships standalone-holder columns additively and documents migration order", () => {
+    const migration = readFileSync(resolve("migrations/002_standalone_credential_holders.sql"), "utf8");
+    for (const column of [
+      "holder_name text",
+      "holder_institution text",
+      "trainer_name text",
+      "hours numeric",
+      "result text",
+      "location text",
+      "signature_name text",
+      "member_since date",
+      "photo_url text",
+    ]) {
+      assert.ok(migration.includes(`ADD COLUMN IF NOT EXISTS ${column}`));
+    }
+    assert.equal((migration.match(/ALTER COLUMN student_id DROP NOT NULL/g) ?? []).length, 2);
+    assert.ok(!/DROP\s+(?:COLUMN|TABLE)|RENAME\s+(?:COLUMN|TO)/i.test(migration));
+    const instructions = readFileSync(resolve("migrations/README.md"), "utf8");
+    assert.ok(instructions.indexOf("001_add_certificate_card_revocation.sql") < instructions.indexOf("002_standalone_credential_holders.sql"));
+    assert.ok(instructions.includes("before deploying"));
+  });
+
+  it("adds a shared database code registry for cross-table uniqueness", () => {
+    const migration = readFileSync(resolve("migrations/002_standalone_credential_holders.sql"), "utf8");
+    assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS public.credential_code_registry"));
+    assert.ok(migration.includes("credential_code text PRIMARY KEY"));
+    assert.ok(migration.includes("CREATE TRIGGER certificates_code_registry_trigger"));
+    assert.ok(migration.includes("CREATE TRIGGER membership_cards_code_registry_trigger"));
+    assert.ok(migration.includes("ERRCODE = '23505'"));
   });
 
   it("matches membership-card student identifiers exactly without suffix matching", () => {

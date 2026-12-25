@@ -14,6 +14,12 @@ export default async function CertificatesAdminPage() {
     student_name: string;
     course_name: string;
     certificate_code: string;
+    holder_institution: string | null;
+    trainer_name: string | null;
+    hours: number | string | null;
+    result: string | null;
+    location: string | null;
+    signature_name: string | null;
     revoked_at: string | null;
   }[] = [];
   try {
@@ -21,14 +27,31 @@ export default async function CertificatesAdminPage() {
   } catch {}
   try {
     certificates = await sql`
-      SELECT cert.id::text AS id, s.name AS student_name,
+      SELECT cert.id::text AS id,
+             COALESCE(s.name, cert.holder_name, 'Unknown holder') AS student_name,
              COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
-             cert.certificate_code, cert.revoked_at
+             cert.certificate_code, cert.revoked_at, cert.holder_institution,
+             cert.trainer_name, cert.hours, cert.result, cert.location, cert.signature_name
       FROM public.certificates cert
-      JOIN public.students s ON s.id = cert.student_id
+      LEFT JOIN public.students s ON s.id = cert.student_id
       LEFT JOIN public.courses c ON c.id = cert.course_id
       ORDER BY cert.issued_at DESC
     ` as unknown as typeof certificates;
-  } catch {}
+  } catch {
+    try {
+      certificates = await sql`
+        SELECT cert.id::text AS id, s.name AS student_name,
+               COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
+               cert.certificate_code, cert.revoked_at,
+               NULL::text AS holder_institution, NULL::text AS trainer_name,
+               NULL::numeric AS hours, NULL::text AS result, NULL::text AS location,
+               NULL::text AS signature_name
+        FROM public.certificates cert
+        JOIN public.students s ON s.id = cert.student_id
+        LEFT JOIN public.courses c ON c.id = cert.course_id
+        ORDER BY cert.issued_at DESC
+      ` as unknown as typeof certificates;
+    } catch {}
+  }
   return <AppShell current="certificates"><CertificatesAdmin courses={courses} certificates={certificates} /></AppShell>;
 }

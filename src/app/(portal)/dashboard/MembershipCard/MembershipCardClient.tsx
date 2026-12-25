@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import { Shield, Calendar, QrCode, Fingerprint, Download, Eye, Clock } from "lucide-react";
 
@@ -12,6 +13,9 @@ export interface MembershipProfile {
   card?: {
     card_code: string;
     card_url?: string | null;
+    photo_url?: string | null;
+    holder_institution?: string | null;
+    member_since?: string | null;
     validity_end?: string | null;
     issued_at?: string | Date | null;
     revoked_at?: string | Date | null;
@@ -49,8 +53,10 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
 
         {/* --- Middle Section --- */}
         <div className="flex items-center gap-4 relative z-10 my-auto pt-4">
-          <div className="size-12 bg-white/1.5 border border-white/5 rounded-xl flex items-center justify-center text-gold/20 shrink-0">
-            <Fingerprint size={24} />
+          <div className="size-12 bg-white/1.5 border border-white/5 rounded-xl flex items-center justify-center text-gold/20 shrink-0 overflow-hidden relative">
+            {profile.card?.photo_url
+              ? <Image src={profile.card.photo_url} alt={`${profile.name} member photo`} fill unoptimized className="object-cover" sizes="48px" />
+              : <Fingerprint size={24} />}
           </div>
           <div className="space-y-0.5 overflow-hidden text-left">
             <span className="inline-block text-[7px] font-black bg-linear-to-r from-gold to-yellow-600 text-navy px-2 py-0.5 rounded uppercase tracking-wider italic mb-0.5 shadow-sm">

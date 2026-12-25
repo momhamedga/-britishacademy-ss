@@ -13,16 +13,32 @@ export default async function MembershipCardsAdminPage() {
     student_name: string;
     card_code: string;
     validity_end: string | null;
+    member_since: string | null;
+    holder_institution: string | null;
+    photo_url: string | null;
     revoked_at: string | null;
   }[] = [];
   try {
     cards = await sql`
-      SELECT mc.id::text AS id, s.name AS student_name, mc.card_code,
-             mc.validity_end, mc.revoked_at
+      SELECT mc.id::text AS id,
+             COALESCE(s.name, mc.holder_name, 'Unknown holder') AS student_name,
+             mc.card_code, mc.validity_end, mc.member_since, mc.holder_institution,
+             mc.photo_url, mc.revoked_at
       FROM public.membership_cards mc
-      JOIN public.students s ON s.id = mc.student_id
+      LEFT JOIN public.students s ON s.id = mc.student_id
       ORDER BY mc.issued_at DESC
     ` as unknown as typeof cards;
-  } catch {}
+  } catch {
+    try {
+      cards = await sql`
+        SELECT mc.id::text AS id, s.name AS student_name, mc.card_code,
+               mc.validity_end, NULL::date AS member_since,
+               NULL::text AS holder_institution, NULL::text AS photo_url, mc.revoked_at
+        FROM public.membership_cards mc
+        JOIN public.students s ON s.id = mc.student_id
+        ORDER BY mc.issued_at DESC
+      ` as unknown as typeof cards;
+    } catch {}
+  }
   return <AppShell current="membership-cards"><MembershipCardsAdmin cards={cards} /></AppShell>;
 }

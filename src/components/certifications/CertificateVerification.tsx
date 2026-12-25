@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QrCode, ShieldCheck, FileText, Share2, Search, ArrowRight, Loader2, XCircle, CheckCircle2, type LucideIcon } from 'lucide-react';
 import { verifyCredentialAction } from "@/actions/credential-actions";
@@ -14,6 +15,16 @@ interface CertificateResult {
   validity: string;
   kind: "certificate" | "membership-card";
   revoked: boolean;
+  holderInstitution?: string | null;
+  trainerName?: string | null;
+  hours?: number | string | null;
+  result?: string | null;
+  location?: string | null;
+  certificateNumber?: string | null;
+  signatureName?: string | null;
+  memberSince?: string | Date | null;
+  expiry?: string | Date | null;
+  photoUrl?: string | null;
 }
 
 export default function CertificateVerification() {
@@ -40,6 +51,16 @@ export default function CertificateVerification() {
         validity: response.validity ?? "",
         kind: response.kind === "membership-card" ? "membership-card" : "certificate",
         revoked: response.revoked ?? false,
+        holderInstitution: response.holderInstitution ?? null,
+        trainerName: response.trainerName ?? null,
+        hours: response.hours ?? null,
+        result: response.result ?? null,
+        location: response.location ?? null,
+        certificateNumber: response.certificateNumber ?? response.code ?? null,
+        signatureName: response.signatureName ?? null,
+        memberSince: response.memberSince ?? null,
+        expiry: response.expiry ?? null,
+        photoUrl: response.photoUrl ?? null,
       });
       setStatus('success');
     } else {
@@ -116,27 +137,38 @@ export default function CertificateVerification() {
         <CheckCircle2 size={16} />
         <span className="text-[10px] font-black uppercase tracking-widest">{result?.validity}</span>
       </div>
+      {result?.photoUrl && (
+        <Image src={result.photoUrl} alt={`${result.holderName} member photo`} width={72} height={72} unoptimized className="size-18 rounded-xl object-cover" />
+      )}
       <div className="grid grid-cols-2 gap-4 text-[11px]">
         <div>
           <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Issue date</p>
           <p className="font-bold text-[oklch(25%_0.08_260)]">{result?.issuedAt ? new Date(result.issuedAt).toLocaleDateString() : "-"}</p>
         </div>
         <div>
-          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Code</p>
-          <p className="font-mono font-bold text-[oklch(25%_0.08_260)] break-all">{result?.code}</p>
+          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">{result?.kind === "membership-card" ? "Membership number" : "Certificate number"}</p>
+          <p className="font-mono font-bold text-[oklch(25%_0.08_260)] break-all">{result?.certificateNumber || result?.code}</p>
         </div>
       </div>
 
       {/* Info Grid */}
       <div className="grid grid-cols-2 gap-4 text-[11px] border-b border-emerald-100/50 pb-4">
         <div>
-          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Student</p>
+          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">{result?.kind === "membership-card" ? "Member" : "Holder"}</p>
           <p className="font-bold text-[oklch(25%_0.08_260)] uppercase leading-tight">{result?.holderName}</p>
         </div>
         <div>
-          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">Program</p>
+          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter mb-1">{result?.kind === "membership-card" ? "Credential" : "Course / qualification"}</p>
           <p className="font-bold text-[oklch(25%_0.08_260)] leading-tight">{result?.purpose}</p>
         </div>
+        {result?.holderInstitution && <p className="font-bold text-[oklch(25%_0.08_260)]">{result.holderInstitution}</p>}
+        {result?.trainerName && <p><span className="text-slate-400">Trainer: </span>{result.trainerName}</p>}
+        {result?.hours != null && <p><span className="text-slate-400">Hours: </span>{result.hours}</p>}
+        {result?.result && <p><span className="text-slate-400">Result: </span>{result.result}</p>}
+        {result?.location && <p><span className="text-slate-400">Location: </span>{result.location}</p>}
+        {result?.signatureName && <p><span className="text-slate-400">Signature: </span>{result.signatureName}</p>}
+        {result?.memberSince && <p><span className="text-slate-400">Member since: </span>{String(result.memberSince).slice(0, 10)}</p>}
+        {result?.expiry && <p><span className="text-slate-400">Expiry: </span>{String(result.expiry).slice(0, 10)}</p>}
       </div>
 
       {/* 📥 زرار التحميل الجديد */}

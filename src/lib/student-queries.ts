@@ -39,7 +39,8 @@ export function buildStudentCertificatesQuery(studentId: string): StudentSqlQuer
 export function buildStudentMembershipCardQuery(studentId: string): StudentSqlQuery {
   return {
     text: `
-      SELECT card_code, card_url, validity_end, issued_at, revoked_at
+      SELECT card_code, card_url, photo_url, holder_institution,
+             member_since, validity_end, issued_at, revoked_at
       FROM public.membership_cards
       WHERE student_id = $1::uuid
       ORDER BY issued_at DESC
