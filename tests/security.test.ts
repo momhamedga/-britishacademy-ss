@@ -1599,4 +1599,12 @@ describe("Phase 3: Production admin login, health, error boundaries, and hero im
 
     assert.ok(existsSync(resolve("scripts/migrate.mjs")));
   });
+
+  it("maps membership card upload and migration failures to specific error codes", () => {
+    const src = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    assert.ok(src.includes('"CARD_PHOTO_UPLOAD_FAILED"'));
+    assert.ok(src.includes('classifyCredentialDbError(error, "MEMBERSHIP_CARD_ISSUE_FAILED")'));
+    assert.ok(src.includes('"CERTIFICATE_UPLOAD_FAILED"'));
+    assert.ok(src.includes('classifyCredentialDbError(error, "CERTIFICATE_ISSUE_FAILED")'));
+  });
 });

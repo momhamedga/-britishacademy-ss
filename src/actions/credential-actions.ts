@@ -268,7 +268,9 @@ export async function issueMembershipCard(input: unknown) {
         success: false,
         error: issued.error === "CODE_GENERATION_FAILED"
           ? "CARD_CODE_GENERATION_FAILED"
-          : issued.error,
+          : issued.error === "UPLOAD_FAILED"
+            ? "CARD_PHOTO_UPLOAD_FAILED"
+            : issued.error,
       };
     }
     revalidatePath("/admin/membership-cards");
@@ -277,7 +279,7 @@ export async function issueMembershipCard(input: unknown) {
     return { success: true, cardId: issued.record.id, cardCode: issued.record.card_code };
   } catch (error) {
     console.error("MEMBERSHIP_CARD_ISSUE_FAILED", error);
-    return { success: false, error: "MEMBERSHIP_CARD_ISSUE_FAILED" };
+    return { success: false, error: classifyCredentialDbError(error, "MEMBERSHIP_CARD_ISSUE_FAILED") };
   }
 }
 
