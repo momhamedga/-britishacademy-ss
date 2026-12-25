@@ -958,11 +958,23 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           </div>
         </div>
       </Card>
-      <div className="mt-4 space-y-2">
-        {certificates.map((certificate) => (
-          <CertificateRow key={certificate.id} certificate={certificate} />
-        ))}
-      </div>
+      <section className="mt-6 flex flex-col gap-3" aria-labelledby="issued-certificates-heading">
+        <h2 id="issued-certificates-heading" className="ba-title text-ba-text">
+          Issued certificates
+        </h2>
+        {certificates.length === 0 ? (
+          <Card
+            title="No certificates yet"
+            description="Issue your first certificate using the form above."
+          />
+        ) : (
+          <div className="space-y-2">
+            {certificates.map((certificate) => (
+              <CertificateRow key={certificate.id} certificate={certificate} />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -1119,11 +1131,23 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           </div>
         </div>
       </Card>
-      <div className="mt-4 space-y-2">
-        {cards.map((card) => (
-          <MembershipCardRow key={card.id} card={card} />
-        ))}
-      </div>
+      <section className="mt-6 flex flex-col gap-3" aria-labelledby="issued-cards-heading">
+        <h2 id="issued-cards-heading" className="ba-title text-ba-text">
+          Issued membership cards
+        </h2>
+        {cards.length === 0 ? (
+          <Card
+            title="No membership cards yet"
+            description="Issue your first membership card using the form above."
+          />
+        ) : (
+          <div className="space-y-2">
+            {cards.map((card) => (
+              <MembershipCardRow key={card.id} card={card} />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
