@@ -63,6 +63,7 @@ const MembershipPhotoSchema = z.custom<File>((value) => {
 }, "Choose a JPG, PNG, or WebP photo no larger than 4 MB.");
 
 export const MembershipCardIssueSchema = CredentialHolderAndCodeSchema.and(z.object({
+  programme: z.string().trim().max(200).nullable().optional(),
   validityEnd: z.string().date().nullable().optional(),
   memberSince: z.string().date().nullable().optional(),
   photoFile: MembershipPhotoSchema.nullable().optional(),
@@ -107,6 +108,7 @@ export const MembershipCardEditSchema = z.object({
   cardId: z.string().trim().min(1).max(64),
   holderName: z.string().trim().max(200).nullable().optional(),
   holderInstitution: z.string().trim().max(200).nullable().optional(),
+  programme: z.string().trim().max(200).nullable().optional(),
   memberSince: z.string().date().nullable().optional(),
   validityEnd: z.string().date().nullable().optional(),
   photoFile: MembershipPhotoSchema.nullable().optional(),

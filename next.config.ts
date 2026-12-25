@@ -43,6 +43,17 @@ const nextConfig: NextConfig = {
 
   // إخفاء الـ Header لأسباب أمنية
   poweredByHeader: false,
+
+  async headers() {
+    return [
+      {
+        source: "/verify",
+        headers: [
+          { key: "Cache-Control", value: "no-store, max-age=0" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

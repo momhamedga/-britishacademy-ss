@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
 import { useRouter } from "next/navigation";
+import { createStudent } from "@/actions/student-actions";
+import { generateStudentId } from "@/lib/student-admin";
 import {
   archiveCertificate,
   archiveMembershipCard,
@@ -86,6 +88,7 @@ interface CardOption {
   validity_end: string | null;
   member_since: string | null;
   holder_institution: string | null;
+  programme: string | null;
   photo_url: string | null;
   previous_code: string | null;
   code_changed_by: string | null;
@@ -326,6 +329,13 @@ function StudentPicker({
 }) {
   const [searchState, setSearchState] = useState(clearCredentialStudentSearch);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [showNewStudent, setShowNewStudent] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newStudentId, setNewStudentId] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newInstitution, setNewInstitution] = useState("");
+  const [isCreatingStudent, setIsCreatingStudent] = useState(false);
+  const [newStudentError, setNewStudentError] = useState("");
   const [controller] = useState(
     () =>
       new CredentialStudentSearchController(
@@ -349,6 +359,53 @@ function StudentPicker({
 
   useEffect(() => () => controller.dispose(), [controller]);
 
+  const handleCreateStudent = async () => {
+    setIsCreatingStudent(true);
+    setNewStudentError("");
+    try {
+      const result = await createStudent({
+        name: newName,
+        studentId: newStudentId,
+        email: newEmail,
+        institution: newInstitution || null,
+      });
+      if (result.success) {
+        const created: StudentOption = {
+          id: result.student.id,
+          student_id: result.student.student_id,
+          name: result.student.name,
+          email: result.student.email,
+        };
+        setSearchState({
+          ...clearCredentialStudentSearch(),
+          query: created.student_id,
+          students: [created],
+          selectedStudentId: created.id,
+          selectedStudent: created,
+        });
+        onSelect(created.id);
+        setShowNewStudent(false);
+        setNewName("");
+        setNewEmail("");
+        setNewInstitution("");
+      } else {
+        setNewStudentError(
+          result.error === "STUDENT_ID_IN_USE"
+            ? "That student ID is already in use."
+            : result.error === "EMAIL_IN_USE"
+              ? "That email address is already registered."
+              : "fieldMessage" in result && result.fieldMessage
+                ? result.fieldMessage
+                : "Could not create the student. Please try again."
+        );
+      }
+    } catch {
+      setNewStudentError("Could not create the student. Please try again.");
+    } finally {
+      setIsCreatingStudent(false);
+    }
+  };
+
   const listboxId = `${inputId}-listbox`;
   const isExpanded = !searchState.selectedStudent && searchState.students.length > 0;
   const activeOptionId =
@@ -358,9 +415,53 @@ function StudentPicker({
 
   return (
     <div className="grid min-w-0 gap-2">
-      <p id={`${inputId}-hint`} className="ba-body text-ba-text-muted">
-        Search by name, student ID, or email.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p id={`${inputId}-hint`} className="ba-body text-ba-text-muted">
+          Search by name, student ID, or email.
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={() => {
+            if (!showNewStudent && !newStudentId) setNewStudentId(generateStudentId());
+            setShowNewStudent((prev) => !prev);
+            setNewStudentError("");
+          }}
+        >
+          {showNewStudent ? "Close new student" : "New student"}
+        </Button>
+      </div>
+      {showNewStudent && (
+        <div className="grid grid-cols-1 gap-3 rounded-ba-sm border border-ba-border bg-ba-surface-2 p-3 md:grid-cols-2">
+          <FormField id={`${inputId}-new-name`} label="Full name">
+            <Input id={`${inputId}-new-name`} value={newName} maxLength={200} onChange={(e) => setNewName(e.target.value)} />
+          </FormField>
+          <FormField id={`${inputId}-new-id`} label="Student ID">
+            <Input id={`${inputId}-new-id`} value={newStudentId} maxLength={64} onChange={(e) => setNewStudentId(e.target.value.toUpperCase())} />
+          </FormField>
+          <FormField id={`${inputId}-new-email`} label="Email">
+            <Input id={`${inputId}-new-email`} type="email" value={newEmail} maxLength={200} onChange={(e) => setNewEmail(e.target.value)} />
+          </FormField>
+          <FormField id={`${inputId}-new-inst`} label="Institution">
+            <Input id={`${inputId}-new-inst`} value={newInstitution} maxLength={200} onChange={(e) => setNewInstitution(e.target.value)} />
+          </FormField>
+          {newStudentError && <p role="alert" className="md:col-span-2 ba-body text-ba-danger">{newStudentError}</p>}
+          <div className="md:col-span-2 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={isCreatingStudent}
+              disabled={isCreatingStudent || !newName.trim() || !newStudentId.trim() || !newEmail.trim()}
+              onClick={() => { void handleCreateStudent(); }}
+            >
+              {isCreatingStudent ? "Creating…" : "Create and select"}
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="min-w-0">
         <Input
           ref={inputRef}
@@ -488,6 +589,7 @@ const EDIT_FIELD_LABELS: Record<string, string> = {
   holderName: "Holder name",
   courseName: "Course name",
   holderInstitution: "Institution",
+  programme: "Programme",
   trainerName: "Trainer name",
   hours: "Hours",
   result: "Result",
@@ -991,6 +1093,7 @@ function MembershipCardRow({
     }
   };
   const [editInstitution, setEditInstitution] = useState(card.holder_institution ?? "");
+  const [editProgramme, setEditProgramme] = useState(card.programme ?? "");
   const [editMemberSince, setEditMemberSince] = useState(card.member_since ? String(card.member_since).slice(0, 10) : "");
   const [editValidityEnd, setEditValidityEnd] = useState(card.validity_end ? String(card.validity_end).slice(0, 10) : "");
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
@@ -1004,6 +1107,7 @@ function MembershipCardRow({
         cardId: card.id,
         holderName: card.student_id ? undefined : editHolderName,
         holderInstitution: editInstitution || null,
+        programme: editProgramme || null,
         memberSince: editMemberSince || null,
         validityEnd: editValidityEnd || null,
         photoFile: editPhotoFile,
@@ -1015,6 +1119,7 @@ function MembershipCardRow({
           onUpdate?.(card.id, {
             ...(result.updated.student_name ? { student_name: result.updated.student_name } : {}),
             holder_institution: result.updated.holder_institution,
+            programme: result.updated.programme,
             member_since: result.updated.member_since,
             validity_end: result.updated.validity_end,
             photo_url: result.updated.photo_url,
@@ -1141,6 +1246,7 @@ function MembershipCardRow({
       action={card.archived_at ? <Badge variant="warning">Archived</Badge> : card.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
     >
       <div className="mt-2 grid gap-2">
+        {card.programme && <p className="text-sm font-medium text-ba-text">Programme: {card.programme}</p>}
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
         {card.member_since && <p className="text-sm">Member since {formatDateOnly(card.member_since)}</p>}
         {(card.code_change_history ?? (card.previous_code ? [{
@@ -1187,6 +1293,9 @@ function MembershipCardRow({
             )}
             <FormField id={`edit-card-inst-${card.id}`} label="Institution">
               <Input id={`edit-card-inst-${card.id}`} value={editInstitution} maxLength={200} onChange={(event) => setEditInstitution(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-card-prog-${card.id}`} label="Programme">
+              <Input id={`edit-card-prog-${card.id}`} value={editProgramme} maxLength={200} onChange={(event) => setEditProgramme(event.target.value)} placeholder="e.g. Door Supervisor" />
             </FormField>
             <FormField id={`edit-card-since-${card.id}`} label="Member since">
               <Input id={`edit-card-since-${card.id}`} type="date" value={editMemberSince} onChange={(event) => setEditMemberSince(event.target.value)} />
@@ -1598,7 +1707,9 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
         ) : (
           <div className="space-y-2">
             {activeCertificates.map((certificate) => (
-              <CertificateRow key={certificate.id} certificate={certificate} onUpdate={updateCertItem} />
+              <div key={certificate.id} id={`cert-${certificate.id}`} className="scroll-mt-24">
+                <CertificateRow certificate={certificate} onUpdate={updateCertItem} />
+              </div>
             ))}
           </div>
         )}
@@ -1620,6 +1731,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   const [studentId, setStudentId] = useState("");
   const [holderName, setHolderName] = useState("");
   const [holderInstitution, setHolderInstitution] = useState("");
+  const [programme, setProgramme] = useState("");
   const [validityEnd, setValidityEnd] = useState("");
   const [memberSince, setMemberSince] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -1666,6 +1778,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
       studentId: holderType === "existing-student" ? studentId : undefined,
       holderName: holderType === "new-person" ? holderName : undefined,
       holderInstitution: holderInstitution || null,
+      programme: programme || null,
       validityEnd: validityEnd || null,
       memberSince: memberSince || null,
       photoFile,
@@ -1729,6 +1842,11 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           <div className={holderType === "existing-student" ? "min-w-0 md:col-span-2" : "min-w-0"}>
             <FormField id="card-institution" label="Institution" error={visibleError("holderInstitution")}>
               <Input id="card-institution" value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0 md:col-span-2">
+            <FormField id="card-programme" label="Programme">
+              <Input id="card-programme" value={programme} onChange={(event) => setProgramme(event.target.value)} maxLength={200} placeholder="e.g. Door Supervisor" />
             </FormField>
           </div>
           <div className="min-w-0">
@@ -1804,7 +1922,9 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
         ) : (
           <div className="space-y-2">
             {activeCards.map((card) => (
-              <MembershipCardRow key={card.id} card={card} onUpdate={updateCardItem} />
+              <div key={card.id} id={`card-${card.id}`} className="scroll-mt-24">
+                <MembershipCardRow card={card} onUpdate={updateCardItem} />
+              </div>
             ))}
           </div>
         )}
