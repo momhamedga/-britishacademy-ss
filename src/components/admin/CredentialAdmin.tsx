@@ -584,8 +584,8 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
           changedAt: certificate.code_changed_at,
         }] : [])).map((change, index) => (
           <p key={`${change.previousCode}-${change.changedAt ?? index}`} className="text-sm">
-            Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role
-            {change.changedAt ? ` · ${new Date(change.changedAt).toLocaleString()}` : ""}
+            Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role ·{" "}
+            {change.changedAt ? new Date(change.changedAt).toLocaleString() : "Date not recorded"}
           </p>
         ))}
         <p className="text-sm">
@@ -916,8 +916,8 @@ function MembershipCardRow({ card }: { card: CardOption }) {
           changedAt: card.code_changed_at,
         }] : [])).map((change, index) => (
           <p key={`${change.previousCode}-${change.changedAt ?? index}`} className="text-sm">
-            Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role
-            {change.changedAt ? ` · ${new Date(change.changedAt).toLocaleString()}` : ""}
+            Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role ·{" "}
+            {change.changedAt ? new Date(change.changedAt).toLocaleString() : "Date not recorded"}
           </p>
         ))}
         {card.revoked_at ? (
