@@ -42,6 +42,12 @@ export const CredentialHolderAndCodeSchema = HolderFieldsSchema.merge(Credential
 export const CertificateIssueSchema = CredentialHolderAndCodeSchema.and(z.object({
   courseLink: CourseLinkSchema,
   certificateUrl: z.string().trim().url().nullable().optional(),
+  certificateFile: z.custom<File>((value) => {
+    if (typeof File === "undefined" || !(value instanceof File)) return false;
+    return value.size > 0
+      && value.size <= 4 * 1024 * 1024
+      && ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(value.type);
+  }, "Choose a PDF, JPG, PNG, or WebP file no larger than 4 MB.").nullable().optional(),
   trainerName: z.string().trim().max(200).nullable().optional(),
   hours: z.number().positive().max(1000).nullable().optional(),
   result: z.string().trim().max(200).nullable().optional(),
@@ -59,7 +65,7 @@ const MembershipPhotoSchema = z.custom<File>((value) => {
 export const MembershipCardIssueSchema = CredentialHolderAndCodeSchema.and(z.object({
   validityEnd: z.string().date().nullable().optional(),
   memberSince: z.string().date().nullable().optional(),
-  photoFile: MembershipPhotoSchema,
+  photoFile: MembershipPhotoSchema.nullable().optional(),
 }));
 
 export const CredentialCodeUpdateSchema = z.object({
@@ -71,4 +77,8 @@ export const CredentialCodeUpdateSchema = z.object({
 export const MembershipPhotoUpdateSchema = z.object({
   cardId: z.string().trim().min(1).max(64),
   photoFile: MembershipPhotoSchema,
+});
+
+export const MembershipPhotoRemoveSchema = z.object({
+  cardId: z.string().trim().min(1).max(64),
 });

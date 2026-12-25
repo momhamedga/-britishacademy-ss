@@ -37,6 +37,39 @@ CREATE TABLE IF NOT EXISTS public.credential_code_registry (
   credential_id text NOT NULL
 );
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.certificates cert
+    INNER JOIN public.membership_cards card
+      ON card.card_code = cert.certificate_code
+  ) THEN
+    RAISE EXCEPTION
+      'Migration 002 stopped: a credential code is present in both certificates and membership_cards. Assign a distinct code before retrying.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM (
+      SELECT certificate_code AS credential_code, 'certificate' AS credential_type, id::text AS credential_id
+      FROM public.certificates
+      WHERE certificate_code IS NOT NULL
+      UNION ALL
+      SELECT card_code, 'membership-card', id::text
+      FROM public.membership_cards
+      WHERE card_code IS NOT NULL
+    ) source
+    INNER JOIN public.credential_code_registry registry USING (credential_code)
+    WHERE (registry.credential_type, registry.credential_id)
+      IS DISTINCT FROM (source.credential_type, source.credential_id)
+  ) THEN
+    RAISE EXCEPTION
+      'Migration 002 stopped: the credential code registry contains a conflicting record. Reconcile it before retrying.';
+  END IF;
+END;
+$$;
+
 INSERT INTO public.credential_code_registry (credential_code, credential_type, credential_id)
 SELECT certificate_code, 'certificate', id::text
 FROM public.certificates
@@ -45,7 +78,11 @@ UNION ALL
 SELECT card_code, 'membership-card', id::text
 FROM public.membership_cards
 WHERE card_code IS NOT NULL
-ON CONFLICT (credential_code) DO NOTHING;
+ON CONFLICT (credential_code) DO UPDATE
+SET credential_type = EXCLUDED.credential_type,
+    credential_id = EXCLUDED.credential_id
+WHERE public.credential_code_registry.credential_type = EXCLUDED.credential_type
+  AND public.credential_code_registry.credential_id = EXCLUDED.credential_id;
 
 CREATE OR REPLACE FUNCTION public.maintain_credential_code_registry()
 RETURNS trigger

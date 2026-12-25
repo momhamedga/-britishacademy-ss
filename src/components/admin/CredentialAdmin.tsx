@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import {
   changeCredentialCode,
   issueCertificate,
   issueMembershipCard,
+  removeMembershipCardPhoto,
   replaceMembershipCardPhoto,
   revokeCertificate,
   revokeMembershipCard,
@@ -16,6 +18,7 @@ import Card from "./ui/Card";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
 import Select from "./ui/Select";
+import FormField from "./ui/FormField";
 import {
   resolveCredentialStudentSearch,
   type CredentialStudentMatch,
@@ -35,6 +38,9 @@ interface CertificateOption {
   result: string | null;
   location: string | null;
   signature_name: string | null;
+  previous_code: string | null;
+  code_changed_by: string | null;
+  code_changed_at: string | null;
   revoked_at: string | null;
 }
 
@@ -46,6 +52,9 @@ interface CardOption {
   member_since: string | null;
   holder_institution: string | null;
   photo_url: string | null;
+  previous_code: string | null;
+  code_changed_by: string | null;
+  code_changed_at: string | null;
   revoked_at: string | null;
 }
 
@@ -104,10 +113,12 @@ function changeCodeErrorMessage(error: string | undefined) {
 function StudentPicker({
   selectedStudentId,
   onSelect,
+  inputId,
   disabled = false,
 }: {
   selectedStudentId: string;
   onSelect: (studentId: string) => void;
+  inputId: string;
   disabled?: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -146,27 +157,29 @@ function StudentPicker({
 
   return (
     <div className="grid min-w-0 gap-2">
-      <Input
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setStudents([]);
-          setNoMatchMessage("");
-          setSearchError("");
-          onSelect("");
-        }}
-        placeholder="Search student"
-        aria-label="Search students by name, student ID, or email"
-        disabled={disabled || pending}
-      />
-      <Button
-        fullWidth
-        onClick={search}
-        disabled={disabled || pending || !query.trim()}
-        loading={pending}
-      >
-        Search students
-      </Button>
+      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <Input
+          id={inputId}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setStudents([]);
+            setNoMatchMessage("");
+            setSearchError("");
+            onSelect("");
+          }}
+          placeholder="Search student"
+          disabled={disabled || pending}
+        />
+        <Button
+          className="w-full sm:w-auto"
+          onClick={search}
+          disabled={disabled || pending || !query.trim()}
+          loading={pending}
+        >
+          Search students
+        </Button>
+      </div>
       {searchError && <p role="alert" className="text-sm">{searchError}</p>}
       {!pending && !searchError && noMatchMessage && (
         <p role="status" className="text-sm">{noMatchMessage}</p>
@@ -197,6 +210,163 @@ function StudentPicker({
   );
 }
 
+function CertificateFileUploadControl({
+  id,
+  file,
+  onFileChange,
+  disabled = false,
+}: {
+  id: string;
+  file: File | null;
+  onFileChange: (file: File | null) => void;
+  disabled?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <div
+      className="flex h-10 min-w-0 items-center justify-between gap-2 rounded-ba-sm border border-ba-border px-3"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        const droppedFile = event.dataTransfer.files[0];
+        if (droppedFile) onFileChange(droppedFile);
+      }}
+    >
+      <span className="min-w-0 truncate text-sm">{file?.name ?? "No file selected"}</span>
+      {file && (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          onClick={() => {
+            onFileChange(null);
+            if (inputRef.current) inputRef.current.value = "";
+          }}
+        >
+          Remove file
+        </Button>
+      )}
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={disabled}
+        onClick={() => inputRef.current?.click()}
+      >
+        Choose file
+      </Button>
+      <input
+        ref={inputRef}
+        id={id}
+        type="file"
+        className="hidden"
+        aria-label="Certificate file"
+        accept="application/pdf,image/jpeg,image/png,image/webp"
+        disabled={disabled}
+        onChange={(event) => onFileChange(event.target.files?.[0] ?? null)}
+      />
+    </div>
+  );
+}
+
+function PhotoUploadControl({
+  id,
+  file,
+  photoUrl,
+  onFileChange,
+  onRemoveCurrentPhoto,
+  disabled = false,
+}: {
+  id: string;
+  file: File | null;
+  photoUrl: string | null;
+  onFileChange: (file: File | null) => void;
+  onRemoveCurrentPhoto?: () => void;
+  disabled?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+
+  useEffect(() => {
+    if (file || !previewUrl) return;
+    URL.revokeObjectURL(previewUrl);
+  }, [file, previewUrl]);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  const currentPreview = file ? previewUrl : photoUrl;
+  const selectFile = (nextFile: File | null) => {
+    setPreviewUrl(nextFile ? URL.createObjectURL(nextFile) : "");
+    onFileChange(nextFile);
+  };
+
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div
+        className="flex h-10 min-w-0 items-center justify-between gap-2 rounded-ba-sm border border-ba-border px-3"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          const droppedFile = event.dataTransfer.files[0];
+          if (droppedFile) selectFile(droppedFile);
+        }}
+      >
+        <span className="min-w-0 truncate text-sm">
+          {file?.name ?? (photoUrl ? "Current member photo" : "No photo selected")}
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+        >
+          Choose photo
+        </Button>
+        <input
+          ref={inputRef}
+          id={id}
+          className="hidden"
+          type="file"
+          aria-label="Member photo"
+          accept="image/jpeg,image/png,image/webp"
+          disabled={disabled}
+          onChange={(event) => selectFile(event.target.files?.[0] ?? null)}
+        />
+      </div>
+      {currentPreview && (
+        <div className="flex min-w-0 items-center gap-3">
+          <Image
+            src={currentPreview}
+            alt="Member photo preview"
+            width={48}
+            height={48}
+            unoptimized
+            className="h-12 w-12 shrink-0 rounded-ba-sm border border-ba-border object-cover"
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => {
+              if (file) {
+                selectFile(null);
+                if (inputRef.current) inputRef.current.value = "";
+              } else {
+                onRemoveCurrentPhoto?.();
+              }
+            }}
+          >
+            Remove photo
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
@@ -218,7 +388,7 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
       }
     } catch (err) {
       console.error("CERTIFICATE_REVOKE_FAILED", err);
-      setError("CERTIFICATE_REVOKE_FAILED");
+      setError("The certificate could not be revoked. Please try again.");
     } finally {
       setIsRevoking(false);
     }
@@ -249,6 +419,13 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     <Card title={certificate.student_name} description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}>
       <div className="mt-2 grid gap-2">
         {certificate.holder_institution && <p className="text-sm">{certificate.holder_institution}</p>}
+        {certificate.previous_code && (
+          <p className="text-sm">
+            Previous code: {certificate.previous_code}
+            {certificate.code_changed_by ? ` · changed by ${certificate.code_changed_by}` : ""}
+            {certificate.code_changed_at ? ` · ${new Date(certificate.code_changed_at).toLocaleString()}` : ""}
+          </p>
+        )}
         <p className="text-sm">
           {[certificate.trainer_name, certificate.hours ? `${certificate.hours} hours` : "", certificate.result, certificate.location, certificate.signature_name]
             .filter(Boolean)
@@ -261,14 +438,16 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
         {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
       </div>
       {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
-      <Button
-        variant="danger"
-        disabled={Boolean(certificate.revoked_at)}
-        loading={isRevoking}
-        onClick={() => { void revoke(); }}
-      >
-        {certificate.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
-      </Button>
+      <div className="mt-3">
+        <Button
+          variant="danger"
+          disabled={Boolean(certificate.revoked_at)}
+          loading={isRevoking}
+          onClick={() => { void revoke(); }}
+        >
+          {certificate.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
+        </Button>
+      </div>
     </Card>
   );
 }
@@ -283,6 +462,7 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoMessage, setPhotoMessage] = useState("");
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
+  const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
 
   const revoke = async () => {
     if (isRevoking || card.revoked_at) return;
@@ -297,7 +477,7 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       }
     } catch (err) {
       console.error("MEMBERSHIP_CARD_REVOKE_FAILED", err);
-      setError("MEMBERSHIP_CARD_REVOKE_FAILED");
+      setError("The membership card could not be revoked. Please try again.");
     } finally {
       setIsRevoking(false);
     }
@@ -343,31 +523,65 @@ function MembershipCardRow({ card }: { card: CardOption }) {
     }
   };
 
+  const removePhoto = async () => {
+    if (!card.photo_url || isRemovingPhoto) return;
+    setIsRemovingPhoto(true);
+    setPhotoMessage("");
+    try {
+      const result = await removeMembershipCardPhoto({ cardId: card.id });
+      if (result.success) {
+        router.refresh();
+      } else {
+        setPhotoMessage("The member photo could not be removed. Please try again.");
+      }
+    } catch {
+      setPhotoMessage("The member photo could not be removed. Please try again.");
+    } finally {
+      setIsRemovingPhoto(false);
+    }
+  };
+
   return (
     <Card title={card.student_name} description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}>
       <div className="mt-2 grid gap-2">
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
         {card.member_since && <p className="text-sm">Member since {card.member_since}</p>}
+        {card.previous_code && (
+          <p className="text-sm">
+            Previous code: {card.previous_code}
+            {card.code_changed_by ? ` · changed by ${card.code_changed_by}` : ""}
+            {card.code_changed_at ? ` · ${new Date(card.code_changed_at).toLocaleString()}` : ""}
+          </p>
+        )}
         <div className="grid min-w-0 gap-2">
           <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Membership code" />
           <Button fullWidth size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
         </div>
         {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
         <div className="grid gap-2">
-          <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)} aria-label="Replace member photo" />
+          <PhotoUploadControl
+            id={`card-photo-${card.id}`}
+            file={photoFile}
+            photoUrl={card.photo_url}
+            onFileChange={setPhotoFile}
+            onRemoveCurrentPhoto={() => { void removePhoto(); }}
+            disabled={isSavingPhoto || isRemovingPhoto}
+          />
           <Button fullWidth size="sm" disabled={isSavingPhoto || !photoFile} loading={isSavingPhoto} onClick={() => { void updatePhoto(); }}>Replace photo</Button>
         </div>
         {photoMessage && <p role="alert" className="text-sm">{photoMessage}</p>}
       </div>
       {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
-      <Button
-        variant="danger"
-        disabled={Boolean(card.revoked_at)}
-        loading={isRevoking}
-        onClick={() => { void revoke(); }}
-      >
-        {card.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
-      </Button>
+      <div className="mt-3">
+        <Button
+          variant="danger"
+          disabled={Boolean(card.revoked_at)}
+          loading={isRevoking}
+          onClick={() => { void revoke(); }}
+        >
+          {card.revoked_at ? "Revoked" : isRevoking ? "Revoking..." : "Revoke"}
+        </Button>
+      </div>
     </Card>
   );
 }
@@ -385,6 +599,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
   const [result, setResult] = useState("");
   const [location, setLocation] = useState("");
   const [signatureName, setSignatureName] = useState("");
+  const [certificateFile, setCertificateFile] = useState<File | null>(null);
   const [codeMode, setCodeMode] = useState<"generate" | "custom">("generate");
   const [customCode, setCustomCode] = useState("");
   const [message, setMessage] = useState("");
@@ -407,9 +622,11 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
       result: result || null,
       location: location || null,
       signatureName: signatureName || null,
+      certificateFile,
       codeMode,
       customCode: codeMode === "custom" ? customCode : undefined,
     });
+    if (response.success) setCertificateFile(null);
     setMessage(response.success ? `Issued ${response.certificateCode ?? ""}` : issueErrorMessage(response.error));
   });
 
@@ -417,38 +634,128 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
     <div>
       <PageHeader title="Certificates" description="Issue and revoke student certificates." />
       <Card title="Issue certificate">
-        <div className="grid grid-cols-1 gap-3">
-          <Select aria-label="Certificate holder type" value={holderType} onChange={(event) => {
-            setStudentId("");
-            setHolderType(event.target.value as "existing-student" | "new-person");
-          }}>
-            <option value="existing-student">Existing student</option>
-            <option value="new-person">New person, no account</option>
-          </Select>
+        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="min-w-0 md:col-span-2">
+            <FormField id="certificate-holder-type" label="Holder type">
+              <Select id="certificate-holder-type" value={holderType} onChange={(event) => {
+                setStudentId("");
+                setHolderType(event.target.value as "existing-student" | "new-person");
+              }}>
+                <option value="existing-student">Existing student</option>
+                <option value="new-person">New person, no account</option>
+              </Select>
+            </FormField>
+          </div>
           {holderType === "existing-student" ? (
-            <StudentPicker selectedStudentId={studentId} onSelect={setStudentId} disabled={pending} />
+            <div className="min-w-0 md:col-span-2">
+              <FormField
+                id="certificate-student-search"
+                label="Student search"
+                hint="Search by name, student ID, or email."
+              >
+                <StudentPicker
+                  inputId="certificate-student-search"
+                  selectedStudentId={studentId}
+                  onSelect={setStudentId}
+                  disabled={pending}
+                />
+              </FormField>
+            </div>
           ) : (
-            <Input value={holderName} onChange={(event) => setHolderName(event.target.value)} placeholder="Holder name" maxLength={200} />
+            <div className="min-w-0">
+              <FormField id="certificate-holder-name" label="Holder name">
+                <Input id="certificate-holder-name" value={holderName} onChange={(event) => setHolderName(event.target.value)} maxLength={200} />
+              </FormField>
+            </div>
           )}
-          <Input value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} placeholder="Institution" maxLength={200} />
-          <Select value={linkType} onChange={(event) => setLinkType(event.target.value as "course" | "name" | "none")}>
-            <option value="course">Existing course</option>
-            <option value="name">Free-text course name</option>
-            <option value="none">Unlinked</option>
-          </Select>
-          {linkType === "course" && <Select value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="">Select course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</Select>}
-          {linkType === "name" && <Input value={courseName} onChange={(event) => setCourseName(event.target.value)} placeholder="Course or qualification name" maxLength={200} />}
-          <Input value={trainerName} onChange={(event) => setTrainerName(event.target.value)} placeholder="Trainer name" maxLength={200} />
-          <Input type="number" min="0.01" step="0.01" value={hours} onChange={(event) => setHours(event.target.value)} placeholder="Hours" />
-          <Input value={result} onChange={(event) => setResult(event.target.value)} placeholder="Result" maxLength={200} />
-          <Input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Location" maxLength={200} />
-          <Input value={signatureName} onChange={(event) => setSignatureName(event.target.value)} placeholder="Signature name" maxLength={200} />
-          <Select value={codeMode} onChange={(event) => setCodeMode(event.target.value as "generate" | "custom")}>
-            <option value="generate">Generate code automatically</option>
-            <option value="custom">Enter code</option>
-          </Select>
-          {codeMode === "custom" && <Input value={customCode} onChange={(event) => setCustomCode(event.target.value)} placeholder="Certificate code" maxLength={64} />}
-          <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (linkType === "course" && !courseId) || (linkType === "name" && !courseName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue certificate</Button>
+          <div className={holderType === "existing-student" ? "min-w-0 md:col-span-2" : "min-w-0"}>
+            <FormField id="certificate-institution" label="Institution">
+              <Input id="certificate-institution" value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0 md:col-span-2">
+            <FormField id="certificate-course-link" label="Course link">
+              <Select id="certificate-course-link" value={linkType} onChange={(event) => setLinkType(event.target.value as "course" | "name" | "none")}>
+                <option value="course">Choose an existing course</option>
+                <option value="name">Enter a course name</option>
+                <option value="none">Leave unlinked</option>
+              </Select>
+            </FormField>
+          </div>
+          {linkType === "course" && (
+            <div className="min-w-0 md:col-span-2">
+              <FormField id="certificate-course" label="Course">
+                <Select id="certificate-course" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
+                  <option value="">Select a course</option>
+                  {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
+                </Select>
+              </FormField>
+            </div>
+          )}
+          {linkType === "name" && (
+            <div className="min-w-0 md:col-span-2">
+              <FormField id="certificate-course-name" label="Course or qualification name">
+                <Input id="certificate-course-name" value={courseName} onChange={(event) => setCourseName(event.target.value)} maxLength={200} />
+              </FormField>
+            </div>
+          )}
+          <div className="min-w-0">
+            <FormField id="certificate-trainer" label="Trainer name">
+              <Input id="certificate-trainer" value={trainerName} onChange={(event) => setTrainerName(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0">
+            <FormField id="certificate-hours" label="Hours">
+              <Input id="certificate-hours" type="number" min="0.01" max="1000" step="0.01" value={hours} onChange={(event) => setHours(event.target.value)} />
+            </FormField>
+          </div>
+          <div className="min-w-0">
+            <FormField id="certificate-result" label="Result">
+              <Input id="certificate-result" value={result} onChange={(event) => setResult(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0">
+            <FormField id="certificate-location" label="Location">
+              <Input id="certificate-location" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0">
+            <FormField id="certificate-signature" label="Signature name">
+              <Input id="certificate-signature" value={signatureName} onChange={(event) => setSignatureName(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0 md:col-span-2">
+            <FormField
+              id="certificate-file"
+              label="Certificate file"
+              hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+            >
+              <CertificateFileUploadControl
+                id="certificate-file"
+                file={certificateFile}
+                onFileChange={setCertificateFile}
+                disabled={pending}
+              />
+            </FormField>
+          </div>
+          <div className="min-w-0 md:col-span-2">
+            <FormField id="certificate-code-mode" label="Certificate code">
+              <Select id="certificate-code-mode" value={codeMode} onChange={(event) => setCodeMode(event.target.value as "generate" | "custom")}>
+                <option value="generate">Generate code automatically</option>
+                <option value="custom">Enter code</option>
+              </Select>
+            </FormField>
+          </div>
+          {codeMode === "custom" && (
+            <div className="min-w-0 md:col-span-2">
+              <FormField id="certificate-custom-code" label="Custom certificate code">
+                <Input id="certificate-custom-code" value={customCode} onChange={(event) => setCustomCode(event.target.value)} maxLength={64} />
+              </FormField>
+            </div>
+          )}
+          <div className="min-w-0 md:col-span-2">
+            <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (linkType === "course" && !courseId) || (linkType === "name" && !courseName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue certificate</Button>
+          </div>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>
@@ -486,6 +793,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
       codeMode,
       customCode: codeMode === "custom" ? customCode : undefined,
     });
+    if (response.success) setPhotoFile(null);
     setMessage(response.success ? `Issued ${response.cardCode ?? ""}` : issueErrorMessage(response.error));
   });
 
@@ -493,30 +801,83 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
     <div>
       <PageHeader title="Membership Cards" description="Issue and revoke membership cards." />
       <Card title="Issue membership card">
-        <div className="grid grid-cols-1 gap-3">
-          <Select aria-label="Membership card holder type" value={holderType} onChange={(event) => {
-            setStudentId("");
-            setHolderType(event.target.value as "existing-student" | "new-person");
-          }}>
-            <option value="existing-student">Existing student</option>
-            <option value="new-person">New person, no account</option>
-          </Select>
+        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="min-w-0 md:col-span-2">
+            <FormField id="card-holder-type" label="Holder type">
+              <Select id="card-holder-type" value={holderType} onChange={(event) => {
+                setStudentId("");
+                setHolderType(event.target.value as "existing-student" | "new-person");
+              }}>
+                <option value="existing-student">Existing student</option>
+                <option value="new-person">New person, no account</option>
+              </Select>
+            </FormField>
+          </div>
           {holderType === "existing-student" ? (
-            <StudentPicker selectedStudentId={studentId} onSelect={setStudentId} disabled={pending} />
+            <div className="min-w-0 md:col-span-2">
+              <FormField id="card-student-search" label="Student search" hint="Search by name, student ID, or email.">
+                <StudentPicker
+                  inputId="card-student-search"
+                  selectedStudentId={studentId}
+                  onSelect={setStudentId}
+                  disabled={pending}
+                />
+              </FormField>
+            </div>
           ) : (
-            <Input value={holderName} onChange={(event) => setHolderName(event.target.value)} placeholder="Holder name" maxLength={200} />
+            <div className="min-w-0">
+              <FormField id="card-holder-name" label="Holder name">
+                <Input id="card-holder-name" value={holderName} onChange={(event) => setHolderName(event.target.value)} maxLength={200} />
+              </FormField>
+            </div>
           )}
-          <Input value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} placeholder="Institution" maxLength={200} />
-          <Input type="date" value={memberSince} onChange={(event) => setMemberSince(event.target.value)} aria-label="Member since" />
-          <Input type="date" value={validityEnd} onChange={(event) => setValidityEnd(event.target.value)} aria-label="Expiry date" />
-          <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)} aria-label="Member photo" />
-          <p className="text-sm">JPG, PNG, or WebP photo, up to 4 MB.</p>
-          <Select value={codeMode} onChange={(event) => setCodeMode(event.target.value as "generate" | "custom")}>
-            <option value="generate">Generate code automatically</option>
-            <option value="custom">Enter code</option>
-          </Select>
-          {codeMode === "custom" && <Input value={customCode} onChange={(event) => setCustomCode(event.target.value)} placeholder="Membership code" maxLength={64} />}
-          <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || !photoFile || (codeMode === "custom" && !customCode.trim())}>Issue card</Button>
+          <div className={holderType === "existing-student" ? "min-w-0 md:col-span-2" : "min-w-0"}>
+            <FormField id="card-institution" label="Institution">
+              <Input id="card-institution" value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0">
+            <FormField id="card-member-since" label="Member since">
+              <Input id="card-member-since" type="date" value={memberSince} onChange={(event) => setMemberSince(event.target.value)} />
+            </FormField>
+          </div>
+          <div className="min-w-0">
+            <FormField id="card-expiry-date" label="Expiry date">
+              <Input id="card-expiry-date" type="date" value={validityEnd} onChange={(event) => setValidityEnd(event.target.value)} />
+            </FormField>
+          </div>
+          <div className="min-w-0 md:col-span-2">
+            <FormField
+              id="card-member-photo"
+              label="Member photo"
+              hint="Optional. JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+            >
+              <PhotoUploadControl
+                id="card-member-photo"
+                file={photoFile}
+                photoUrl={null}
+                onFileChange={setPhotoFile}
+              />
+            </FormField>
+          </div>
+          <div className="min-w-0 md:col-span-2">
+            <FormField id="card-code-mode" label="Membership number">
+              <Select id="card-code-mode" value={codeMode} onChange={(event) => setCodeMode(event.target.value as "generate" | "custom")}>
+                <option value="generate">Generate code automatically</option>
+                <option value="custom">Enter code</option>
+              </Select>
+            </FormField>
+          </div>
+          {codeMode === "custom" && (
+            <div className="min-w-0 md:col-span-2">
+              <FormField id="card-custom-code" label="Custom membership number">
+                <Input id="card-custom-code" value={customCode} onChange={(event) => setCustomCode(event.target.value)} maxLength={64} />
+              </FormField>
+            </div>
+          )}
+          <div className="min-w-0 md:col-span-2">
+            <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue card</Button>
+          </div>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>

@@ -16,7 +16,8 @@ export interface CredentialVerificationRecord {
   member_since?: string | Date | null;
   photo_url?: string | null;
   validity_end?: string | Date | null;
-  holder_name: string;
+  student_id?: string | null;
+  holder_name: string | null;
 }
 
 export interface CredentialVerificationDependencies {
@@ -40,18 +41,28 @@ export async function executeCredentialVerification(
   }
 
   const certificate = await dependencies.findCertificate(code);
-  if (certificate) return createVerifiedCredential("certificate", certificate);
+  if (certificate && hasValidHolder(certificate)) {
+    return createVerifiedCredential("certificate", certificate);
+  }
 
   const card = await dependencies.findMembershipCard(code);
-  if (card) return createVerifiedCredential("membership-card", card);
+  if (card && hasValidHolder(card)) {
+    return createVerifiedCredential("membership-card", card);
+  }
 
   await dependencies.recordFailure();
   return { success: false as const, kind: "invalid" as const, message: "Invalid Code" };
 }
 
+function hasValidHolder(
+  record: CredentialVerificationRecord
+): record is CredentialVerificationRecord & { holder_name: string } {
+  return typeof record.holder_name === "string" && record.holder_name.trim().length > 0;
+}
+
 export function createVerifiedCredential(
   kind: "certificate" | "membership-card",
-  row: CredentialVerificationRecord,
+  row: CredentialVerificationRecord & { holder_name: string },
   now = Date.now()
 ) {
   const revoked = Boolean(row.revoked_at);

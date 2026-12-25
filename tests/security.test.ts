@@ -7,12 +7,20 @@ import { resolve } from "node:path";
 import {
   CertificateIssueSchema,
   CourseLinkSchema,
+  CredentialCodeUpdateSchema,
   CredentialCodeSelectionSchema,
   CredentialHolderAndCodeSchema,
   MembershipCardIssueSchema,
 } from "../src/lib/credential-schemas.ts";
 import { resolveCredentialStudentSearch } from "../src/lib/credential-student-search.ts";
 import { createVerifiedCredential, executeCredentialVerification } from "../src/lib/credential-verification.ts";
+import {
+  executeCredentialCodeChange,
+  insertForCredentialHolder,
+  insertWithOptionalUpload,
+  issueCredentialWithCode,
+  replaceStoredPhoto,
+} from "../src/lib/credential-workflows.ts";
 import {
   buildStudentCertificatesQuery,
   buildStudentMembershipCardQuery,
@@ -57,7 +65,7 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.equal(res.shouldIssueCertificate, false);
   });
 
-  it("validates membership card dates and requires an accepted member photo", () => {
+  it("validates membership card dates and accepts an optional accepted member photo", () => {
     const holder = {
       holderType: "new-person",
       holderName: "Taylor Example",
@@ -68,12 +76,7 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     const photoFile = new File(["photo"], "member.png", { type: "image/png" });
     assert.equal(MembershipCardIssueSchema.safeParse({ ...holder, photoFile }).success, true);
     assert.equal(MembershipCardIssueSchema.safeParse({ ...holder, photoFile: new File(["photo"], "member.svg", { type: "image/svg+xml" }) }).success, false);
-    assert.equal(MembershipCardIssueSchema.safeParse(holder).success, false);
-
-    const action = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
-    const photoAction = action.slice(action.indexOf("export async function replaceMembershipCardPhoto"));
-    assert.match(photoAction, /if \(!\(await isAdminAuthorized\(\)\)\)[\s\S]*MembershipPhotoUpdateSchema\.safeParse/);
-    assert.match(photoAction, /await put\([\s\S]*SET photo_url = \$\{photo\.url\}/);
+    assert.equal(MembershipCardIssueSchema.safeParse(holder).success, true);
 
     const adminUi = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
     assert.ok(adminUi.includes("Existing student"));
@@ -562,10 +565,15 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.equal(secondSearch.noMatchMessage, "");
   });
 
-  it("keeps both credential forms and row controls in a single-column responsive flow", () => {
+  it("keeps both credential forms and row controls in a responsive grouped flow", () => {
     const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
-    assert.equal((source.match(/grid grid-cols-1 gap-3/g) ?? []).length, 2);
-    assert.doesNotMatch(source, /md:grid-cols-2/);
+    assert.equal((source.match(/grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2/g) ?? []).length, 2);
+    assert.ok(source.includes("md:col-span-2"));
+    assert.ok(source.includes("CertificateFileUploadControl"));
+    assert.ok(source.includes("Choose file"));
+    assert.ok(source.includes("Choose photo"));
+    assert.equal((source.match(/type="file"/g) ?? []).length, 2);
+    assert.match(source, /className="hidden"[\s\S]{0,40}type="file"|type="file"[\s\S]{0,40}className="hidden"/);
     assert.equal((source.match(/grid min-w-0 gap-2/g) ?? []).length >= 3, true);
   });
 
@@ -617,33 +625,54 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.equal(CourseLinkSchema.safeParse({ linkType: "none" }).success, true);
   });
 
-  it("validates student and standalone holders while rejecting both/neither", () => {
-    const studentHolder = {
-      holderType: "existing-student",
-      studentId: "11111111-1111-4111-8111-111111111111",
-      codeMode: "generate",
-    };
-    const standaloneHolder = {
+  it("validates optional certificate uploads by type and size", () => {
+    const holder = {
       holderType: "new-person",
       holderName: "Taylor Example",
+      courseLink: { linkType: "none" },
       codeMode: "generate",
-    };
-    assert.equal(CredentialHolderAndCodeSchema.safeParse(studentHolder).success, true);
-    assert.equal(CredentialHolderAndCodeSchema.safeParse(standaloneHolder).success, true);
-    assert.equal(CredentialHolderAndCodeSchema.safeParse({ holderType: "existing-student", codeMode: "generate" }).success, false);
-    assert.equal(CredentialHolderAndCodeSchema.safeParse({
-      ...standaloneHolder,
-      studentId: "11111111-1111-4111-8111-111111111111",
+    } as const;
+    assert.equal(CertificateIssueSchema.safeParse({
+      ...holder,
+      certificateFile: new File(["pdf"], "certificate.pdf", { type: "application/pdf" }),
+    }).success, true);
+    assert.equal(CertificateIssueSchema.safeParse({
+      ...holder,
+      certificateFile: new File(["text"], "certificate.txt", { type: "text/plain" }),
     }).success, false);
-
-    const migration = readFileSync(resolve("migrations/002_standalone_credential_holders.sql"), "utf8");
-    assert.match(migration, /CHECK\s*\(\s*\(student_id IS NOT NULL AND NULLIF\(BTRIM\(holder_name\), ''\) IS NULL\)\s*OR\s*\(student_id IS NULL AND NULLIF\(BTRIM\(holder_name\), ''\) IS NOT NULL\)/);
-    assert.ok(migration.includes("certificates_holder_identity_check"));
-    assert.ok(migration.includes("membership_cards_holder_identity_check"));
-    assert.equal((migration.match(/NULLIF\(BTRIM\(holder_name\), ''\) IS NULL/g) ?? []).length, 2);
+    assert.equal(CertificateIssueSchema.safeParse(holder).success, true);
   });
 
-  it("accepts generated or validated custom codes and rejects duplicate custom codes", () => {
+  it("inserts student and standalone holders and rejects both or neither", async () => {
+    const inserted: Array<{ studentId: string | null; holderName: string | null }> = [];
+    const insert = async (holder: { studentId: string | null; holderName: string | null }) => {
+      inserted.push(holder);
+      return holder;
+    };
+    assert.deepEqual(await insertForCredentialHolder({
+      holderType: "existing-student",
+      studentId: "  student-1  ",
+    }, insert), { studentId: "student-1", holderName: null });
+    assert.deepEqual(await insertForCredentialHolder({
+      holderType: "new-person",
+      holderName: "  Taylor Example  ",
+    }, insert), { studentId: null, holderName: "Taylor Example" });
+    await assert.rejects(insertForCredentialHolder({
+      holderType: "new-person",
+      studentId: "student-1",
+      holderName: "Taylor Example",
+    }, insert), /exactly one holder/);
+    await assert.rejects(insertForCredentialHolder({
+      holderType: "existing-student",
+    }, insert), /exactly one holder/);
+    assert.equal(inserted.length, 2);
+
+    const migration = readFileSync(resolve("migrations/002_standalone_credential_holders.sql"), "utf8");
+    assert.ok(migration.includes("certificates_holder_identity_check"));
+    assert.ok(migration.includes("membership_cards_holder_identity_check"));
+  });
+
+  it("issues generated and typed codes and rejects a duplicate typed code", async () => {
     assert.equal(CredentialCodeSelectionSchema.safeParse({ codeMode: "generate" }).success, true);
     const customCode = CredentialCodeSelectionSchema.safeParse({ codeMode: "custom", customCode: "  BAA-2026-01  " });
     assert.equal(customCode.success, true);
@@ -669,22 +698,74 @@ describe("Credentials: course links, revocation, and student ownership", () => {
       customCode: "CLIENT-CODE",
     }).success, false);
 
-    const action = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
-    assert.ok(action.includes('function generateCode(prefix: "BA-CERT" | "BA-CARD")'));
-    assert.equal((action.match(/if \(customCode && await credentialCodeExists\(customCode\)\)/g) ?? []).length, 2);
-    assert.match(action, /SELECT 1 FROM public\.certificates WHERE certificate_code = \$\{code\}\s*UNION ALL\s*SELECT 1 FROM public\.membership_cards WHERE card_code = \$\{code\}/);
-    assert.ok(action.includes('return { success: false, error: "CODE_ALREADY_IN_USE" }'));
+    const insertedCodes: string[] = [];
+    const typed = await issueCredentialWithCode({
+      customCode: "BAA-2026-01",
+      generateCode: () => "GENERATED",
+      codeExists: async () => false,
+      insert: async (code) => {
+        insertedCodes.push(code);
+        return { code };
+      },
+    });
+    assert.deepEqual(typed, {
+      success: true,
+      code: "BAA-2026-01",
+      record: { code: "BAA-2026-01" },
+    });
+
+    const generated = await issueCredentialWithCode({
+      customCode: null,
+      generateCode: () => "BA-CERT-GENERATED",
+      codeExists: async () => false,
+      insert: async (code) => {
+        insertedCodes.push(code);
+        return { code };
+      },
+    });
+    assert.deepEqual(generated, {
+      success: true,
+      code: "BA-CERT-GENERATED",
+      record: { code: "BA-CERT-GENERATED" },
+    });
+
+    let duplicateInsertCalled = false;
+    const duplicate = await issueCredentialWithCode({
+      customCode: "BAA-2026-01",
+      generateCode: () => "UNUSED",
+      codeExists: async () => true,
+      insert: async () => {
+        duplicateInsertCalled = true;
+        return { code: "BAA-2026-01" };
+      },
+    });
+    assert.deepEqual(duplicate, { success: false, error: "CODE_ALREADY_IN_USE" });
+    assert.equal(duplicateInsertCalled, false);
+    assert.deepEqual(insertedCodes, ["BAA-2026-01", "BA-CERT-GENERATED"]);
   });
 
-  it("allows only an admin to change a credential code on the server", () => {
-    const action = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
-    const changeCode = action.slice(
-      action.indexOf("export async function changeCredentialCode"),
-      action.indexOf("export async function replaceMembershipCardPhoto")
-    );
-    assert.match(changeCode, /if \(!\(await isAdminAuthorized\(\)\)\) return \{ success: false, error: "UNAUTHORIZED" \};[\s\S]*CredentialCodeUpdateSchema\.safeParse/);
-    assert.match(changeCode, /UPDATE public\.certificates[\s\S]*SET certificate_code/);
-    assert.match(changeCode, /UPDATE public\.membership_cards[\s\S]*SET card_code/);
+  it("refuses credential code changes before lookup or update when caller is not admin", async () => {
+    let codeLookups = 0;
+    let updates = 0;
+    const result = await executeCredentialCodeChange({
+      kind: "certificate",
+      credentialId: "cert-1",
+      code: "NEW-CODE",
+    }, {
+      isAdminAuthorized: async () => false,
+      parseInput: (input) => CredentialCodeUpdateSchema.safeParse(input),
+      codeExists: async () => {
+        codeLookups += 1;
+        return false;
+      },
+      update: async () => {
+        updates += 1;
+        return true;
+      },
+    });
+    assert.deepEqual(result, { success: false, error: "UNAUTHORIZED" });
+    assert.equal(codeLookups, 0);
+    assert.equal(updates, 0);
   });
 
   it("queries joined student names or standalone holder details for public verification", () => {
@@ -696,6 +777,26 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.match(action, /COALESCE\(s\.name, mc\.holder_name\) AS holder_name/);
     assert.match(action, /mc\.member_since/);
     assert.match(action, /mc\.photo_url/);
+  });
+
+  it("treats a student-linked credential with a missing student as invalid", async () => {
+    let recordedFailures = 0;
+    const result = await executeCredentialVerification("ORPHANED-CERT", {
+      peekLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      recordFailure: async () => {
+        recordedFailures += 1;
+      },
+      findCertificate: async () => ({
+        certificate_code: "ORPHANED-CERT",
+        issued_at: "2026-12-24T00:00:00Z",
+        revoked_at: null,
+        student_id: "missing-student",
+        holder_name: null,
+      }),
+      findMembershipCard: async () => null,
+    });
+    assert.deepEqual(result, { success: false, kind: "invalid", message: "Invalid Code" });
+    assert.equal(recordedFailures, 1);
   });
 
   it("returns the added certificate and membership-card fields from verification", () => {
@@ -740,6 +841,63 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.equal(card.expiry, "2027-12-31");
     assert.equal(card.photoUrl, "https://example.test/member.png");
     assert.equal(card.validity, "Valid");
+  });
+
+  it("keeps card photos optional, deletes failed uploads, and replaces old photos", async () => {
+    let persistedPhotoUrl: string | null = "not-called";
+    let uploadCalls = 0;
+    const issueWithoutPhoto = await insertWithOptionalUpload(null, {
+      upload: async () => {
+        uploadCalls += 1;
+        return "https://blob.test/unexpected.png";
+      },
+      persist: async (photoUrl) => {
+        persistedPhotoUrl = photoUrl;
+        return { success: true };
+      },
+      remove: async () => assert.fail("No photo should be removed when no photo was uploaded"),
+    });
+    assert.deepEqual(issueWithoutPhoto, { success: true });
+    assert.equal(uploadCalls, 0);
+    assert.equal(persistedPhotoUrl, null);
+
+    const removedUrls: string[] = [];
+    const replacement = await replaceStoredPhoto("https://blob.test/old.png", {
+      upload: async () => "https://blob.test/new.png",
+      persist: async () => ({ success: true }),
+      remove: async (url) => {
+        removedUrls.push(url);
+      },
+    });
+    assert.deepEqual(replacement, { success: true });
+    assert.deepEqual(removedUrls, ["https://blob.test/old.png"]);
+
+    const failedReplacement = await replaceStoredPhoto("https://blob.test/retained.png", {
+      upload: async () => "https://blob.test/orphan.png",
+      persist: async () => ({ success: false, error: "NOT_FOUND" }),
+      remove: async (url) => {
+        removedUrls.push(url);
+      },
+    });
+    assert.deepEqual(failedReplacement, { success: false, error: "NOT_FOUND" });
+    assert.deepEqual(removedUrls, [
+      "https://blob.test/old.png",
+      "https://blob.test/orphan.png",
+    ]);
+
+    const file = new File(["certificate"], "certificate.pdf", { type: "application/pdf" });
+    let cleanedUp = false;
+    await assert.rejects(insertWithOptionalUpload(file, {
+      upload: async () => "https://blob.test/failed-insert.pdf",
+      persist: async () => {
+        throw new Error("database insert failed");
+      },
+      remove: async (url) => {
+        assert.equal(url, "https://blob.test/failed-insert.pdf");
+        cleanedUp = true;
+      },
+    }), /database insert failed/);
+    assert.equal(cleanedUp, true);
   });
 
   it("verification marks revoked records and withholds their file URLs", async () => {

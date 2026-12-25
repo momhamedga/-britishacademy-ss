@@ -20,6 +20,9 @@ export default async function CertificatesAdminPage() {
     result: string | null;
     location: string | null;
     signature_name: string | null;
+    previous_code: string | null;
+    code_changed_by: string | null;
+    code_changed_at: string | null;
     revoked_at: string | null;
   }[] = [];
   try {
@@ -31,7 +34,8 @@ export default async function CertificatesAdminPage() {
              COALESCE(s.name, cert.holder_name, 'Unknown holder') AS student_name,
              COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
              cert.certificate_code, cert.revoked_at, cert.holder_institution,
-             cert.trainer_name, cert.hours, cert.result, cert.location, cert.signature_name
+             cert.trainer_name, cert.hours, cert.result, cert.location, cert.signature_name,
+             cert.previous_code, cert.code_changed_by, cert.code_changed_at
       FROM public.certificates cert
       LEFT JOIN public.students s ON s.id = cert.student_id
       LEFT JOIN public.courses c ON c.id = cert.course_id
@@ -45,7 +49,8 @@ export default async function CertificatesAdminPage() {
                cert.certificate_code, cert.revoked_at,
                NULL::text AS holder_institution, NULL::text AS trainer_name,
                NULL::numeric AS hours, NULL::text AS result, NULL::text AS location,
-               NULL::text AS signature_name
+               NULL::text AS signature_name, NULL::text AS previous_code,
+               NULL::text AS code_changed_by, NULL::timestamptz AS code_changed_at
         FROM public.certificates cert
         JOIN public.students s ON s.id = cert.student_id
         LEFT JOIN public.courses c ON c.id = cert.course_id
