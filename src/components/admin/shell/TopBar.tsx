@@ -53,10 +53,10 @@ export default function TopBar({
           </div>
           {!hideSectionLabel && (
             <>
-              <span className="md:hidden text-ba-text-faint" aria-hidden="true">
+              <span className="hidden sm:inline md:hidden text-ba-text-faint" aria-hidden="true">
                 /
               </span>
-              <span className="ba-label text-ba-text truncate">
+              <span className="hidden sm:inline md:hidden ba-label text-ba-text truncate">
                 {SECTION_LABELS[current]}
               </span>
             </>

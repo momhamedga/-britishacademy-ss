@@ -220,8 +220,8 @@ export default function CourseTable({
         />
       ) : (
         <>
-          {/* Desktop table (768px and above) */}
-          <div className="hidden md:block rounded-ba-md border border-ba-border bg-white shadow-ba-sm overflow-x-auto">
+          {/* Desktop table (1280px and above so sidebar + table never clip Price/Actions) */}
+          <div className="hidden xl:block rounded-ba-md border border-ba-border bg-white shadow-ba-sm overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead className="bg-ba-surface-2 sticky top-0 z-10">
                 <tr className="border-b border-ba-border">
@@ -324,8 +324,8 @@ export default function CourseTable({
             </table>
           </div>
 
-          {/* Mobile cards (below 768px) */}
-          <div className="flex flex-col gap-4 md:hidden">
+          {/* Stacked cards (below 1280px) */}
+          <div className="flex flex-col gap-4 xl:hidden">
             {filtered.map((course) => {
               const isFallback =
                 !course.image_url || course.image_url === ACADEMY_LOGO_FALLBACK;

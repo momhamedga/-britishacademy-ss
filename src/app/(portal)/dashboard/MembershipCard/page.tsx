@@ -22,7 +22,9 @@ async function getMembershipProfileData() {
     type StudentCard = {
       card_code: string;
       card_url?: string | null;
+      photo_url?: string | null;
       validity_end?: string | null;
+      member_since?: string | null;
       issued_at?: string | Date | null;
       revoked_at?: string | Date | null;
     };
@@ -34,7 +36,21 @@ async function getMembershipProfileData() {
       card = selectedCard
         ? { ...selectedCard, card_url: selectedCard.revoked_at ? null : selectedCard.card_url }
         : null;
-    } catch {}
+    } catch {
+      try {
+        const legacyRows = await sql`
+          SELECT card_code, card_url, validity_end, issued_at, revoked_at
+          FROM public.membership_cards
+          WHERE student_id = ${studentId}::uuid
+          ORDER BY issued_at DESC
+          LIMIT 1
+        `;
+        const selectedCard = legacyRows[0] as unknown as StudentCard | undefined;
+        card = selectedCard
+          ? { ...selectedCard, card_url: selectedCard.revoked_at ? null : selectedCard.card_url }
+          : null;
+      } catch {}
+    }
     return {
       ...(rows[0] as unknown as MembershipProfile),
       membership_card_url: card?.revoked_at ? undefined : (rows[0].membership_card_url as string | undefined),

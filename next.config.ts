@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
 
     // 🎯 التعديل التكتيكي: السماح للدومينات الحقيقية باستقبال وتشغيل الـ Server Actions والكوكيز بنقاء كامل
     serverActions: {
+      bodySizeLimit: "5mb",
       allowedOrigins: [
         'britishacademy-ss.com',
         'www.britishacademy-ss.com',

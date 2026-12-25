@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Button from "./Button";
 import {
@@ -18,6 +18,7 @@ export interface ConfirmDialogProps {
   confirmLabel: string;
   loading?: boolean;
   error?: string | null;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -33,6 +34,7 @@ export default function ConfirmDialog({
   confirmLabel,
   loading = false,
   error = null,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -121,6 +123,7 @@ export default function ConfirmDialog({
               <p id="confirm-dialog-body" className="ba-body text-ba-text-muted">
                 {body}
               </p>
+              {children ? <div className="mt-2">{children}</div> : null}
               {error ? (
                 <p role="alert" className="ba-body text-ba-danger mt-2">
                   {error}

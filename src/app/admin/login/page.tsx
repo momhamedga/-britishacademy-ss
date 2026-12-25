@@ -17,8 +17,8 @@ import {
 
 function mapAdminLoginError(code?: string): string {
   if (!code) return "Something went wrong. Please try again.";
-  if (code === "INVALID_ENCRYPTION_KEY") return "Incorrect password.";
-  if (code === "SYSTEM_MISCONFIGURATION") {
+  if (code === "INVALID_PASSWORD") return "Incorrect password.";
+  if (code === "INVALID_ENCRYPTION_KEY" || code === "SYSTEM_MISCONFIGURATION") {
     return "Sign-in is temporarily unavailable. Please contact the administrator.";
   }
   if (code.startsWith("Too many admin login attempts")) return code;
