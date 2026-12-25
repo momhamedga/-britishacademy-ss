@@ -327,7 +327,7 @@ export async function verifyAdminUplink(password: string) {
     }
 
     await recordDatabaseRateLimitFailure(`admin-login:ip:${clientIp}`, ADMIN_LOGIN_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
-    return { success: false, error: "INVALID_ENCRYPTION_KEY" };
+    return { success: false, error: "INVALID_PASSWORD" };
   } catch (err) {
     console.error("🔴 verifyAdminUplink Failed:", err);
     return { success: false, error: "ADMIN_LOGIN_FAILED" };
