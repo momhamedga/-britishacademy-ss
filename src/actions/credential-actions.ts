@@ -9,8 +9,10 @@ import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders, peekDatabaseRateLimit, recordDatabaseRateLimitFailure } from "@/lib/rate-limit";
 import { headers } from "next/headers";
 import {
+  CertificateEditSchema,
   CertificateIssueSchema,
   CredentialCodeUpdateSchema,
+  MembershipCardEditSchema,
   MembershipCardIssueSchema,
   MembershipPhotoRemoveSchema,
   MembershipPhotoUpdateSchema,
@@ -195,6 +197,238 @@ export async function issueCertificate(input: unknown) {
   } catch (error) {
     console.error("CERTIFICATE_ISSUE_FAILED", error);
     return { success: false, error: classifyCredentialDbError(error, "CERTIFICATE_ISSUE_FAILED") };
+  }
+}
+
+export async function updateCertificate(input: unknown) {
+  if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
+  const parsed = CertificateEditSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
+
+  let uploadedUrl: string | null = null;
+  try {
+    const existingRows = await sql`
+      SELECT id::text AS id, student_id::text AS student_id, holder_name, course_name,
+             holder_institution, trainer_name, hours, result, location, signature_name,
+             certificate_url, edit_history
+      FROM public.certificates
+      WHERE id::text = ${parsed.data.certificateId}
+      LIMIT 1
+    `;
+    const existing = existingRows[0] as Record<string, unknown> | undefined;
+    if (!existing) return { success: false, error: "NOT_FOUND" };
+
+    if (parsed.data.certificateFile) {
+      try {
+        const blob = await put(
+          `certificates/${Date.now()}-${randomBytes(8).toString("hex")}`,
+          parsed.data.certificateFile,
+          { access: "public", contentType: parsed.data.certificateFile.type }
+        );
+        uploadedUrl = blob.url;
+      } catch (uploadError) {
+        console.error("CERTIFICATE_UPLOAD_FAILED", uploadError);
+        return { success: false, error: "CERTIFICATE_UPLOAD_FAILED" };
+      }
+    }
+
+    const isStandalone = !existing.student_id;
+    const nextHolderName = isStandalone
+      ? (parsed.data.holderName !== undefined ? (parsed.data.holderName?.trim() || null) : (existing.holder_name as string | null))
+      : null;
+    if (isStandalone && !nextHolderName) {
+      if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
+      return { success: false, error: "INVALID_INPUT" };
+    }
+
+    const nextCourseName = parsed.data.courseName !== undefined
+      ? (parsed.data.courseName?.trim() || null)
+      : (existing.course_name as string | null);
+    const nextInstitution = parsed.data.holderInstitution !== undefined
+      ? (parsed.data.holderInstitution?.trim() || null)
+      : (existing.holder_institution as string | null);
+    const nextTrainer = parsed.data.trainerName !== undefined
+      ? (parsed.data.trainerName?.trim() || null)
+      : (existing.trainer_name as string | null);
+    const nextHours = parsed.data.hours !== undefined
+      ? parsed.data.hours
+      : (existing.hours !== null && existing.hours !== undefined ? Number(existing.hours) : null);
+    const nextResult = parsed.data.result !== undefined
+      ? (parsed.data.result?.trim() || null)
+      : (existing.result as string | null);
+    const nextLocation = parsed.data.location !== undefined
+      ? (parsed.data.location?.trim() || null)
+      : (existing.location as string | null);
+    const nextSignature = parsed.data.signatureName !== undefined
+      ? (parsed.data.signatureName?.trim() || null)
+      : (existing.signature_name as string | null);
+    const nextCertificateUrl = uploadedUrl ?? (existing.certificate_url as string | null);
+
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    const recordChange = (field: string, before: unknown, after: unknown) => {
+      if ((before ?? null) !== (after ?? null)) {
+        changes[field] = { from: before ?? null, to: after ?? null };
+      }
+    };
+    if (isStandalone) recordChange("holderName", existing.holder_name, nextHolderName);
+    recordChange("courseName", existing.course_name, nextCourseName);
+    recordChange("holderInstitution", existing.holder_institution, nextInstitution);
+    recordChange("trainerName", existing.trainer_name, nextTrainer);
+    recordChange("hours", existing.hours !== null && existing.hours !== undefined ? Number(existing.hours) : null, nextHours);
+    recordChange("result", existing.result, nextResult);
+    recordChange("location", existing.location, nextLocation);
+    recordChange("signatureName", existing.signature_name, nextSignature);
+    if (uploadedUrl) recordChange("certificateFile", existing.certificate_url, uploadedUrl);
+
+    if (Object.keys(changes).length === 0) {
+      return { success: true };
+    }
+
+    const priorHistory = Array.isArray(existing.edit_history) ? existing.edit_history : [];
+    const nextHistory = [
+      ...priorHistory,
+      { changedByRole: "admin", changedAt: new Date().toISOString(), changes },
+    ].slice(-20);
+
+    const updated = await sql`
+      UPDATE public.certificates
+      SET holder_name = ${isStandalone ? nextHolderName : null},
+          course_name = ${nextCourseName},
+          holder_institution = ${nextInstitution},
+          trainer_name = ${nextTrainer},
+          hours = ${nextHours},
+          result = ${nextResult},
+          location = ${nextLocation},
+          signature_name = ${nextSignature},
+          certificate_url = ${nextCertificateUrl},
+          edit_history = ${JSON.stringify(nextHistory)}::jsonb,
+          updated_at = NOW()
+      WHERE id::text = ${parsed.data.certificateId}
+      RETURNING id::text AS id
+    `;
+    if (updated.length === 0) {
+      if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
+      return { success: false, error: "NOT_FOUND" };
+    }
+
+    if (uploadedUrl && existing.certificate_url && existing.certificate_url !== uploadedUrl) {
+      await deleteBlobSafely(String(existing.certificate_url), "CERTIFICATE_FILE_CLEANUP_FAILED");
+    }
+
+    revalidatePath("/admin/certificates");
+    revalidatePath("/dashboard/certificates");
+    revalidatePath("/certifications");
+    return { success: true };
+  } catch (error) {
+    if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
+    console.error("CERTIFICATE_UPDATE_FAILED", error);
+    return { success: false, error: classifyCredentialDbError(error, "CERTIFICATE_UPDATE_FAILED") };
+  }
+}
+
+export async function updateMembershipCard(input: unknown) {
+  if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
+  const parsed = MembershipCardEditSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
+
+  let uploadedUrl: string | null = null;
+  try {
+    const existingRows = await sql`
+      SELECT id::text AS id, student_id::text AS student_id, holder_name,
+             holder_institution, member_since::text AS member_since,
+             validity_end::text AS validity_end, photo_url, edit_history
+      FROM public.membership_cards
+      WHERE id::text = ${parsed.data.cardId}
+      LIMIT 1
+    `;
+    const existing = existingRows[0] as Record<string, unknown> | undefined;
+    if (!existing) return { success: false, error: "NOT_FOUND" };
+
+    if (parsed.data.photoFile) {
+      try {
+        const photo = await put(
+          `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
+          parsed.data.photoFile,
+          { access: "public", contentType: parsed.data.photoFile.type }
+        );
+        uploadedUrl = photo.url;
+      } catch (uploadError) {
+        console.error("CARD_PHOTO_UPLOAD_FAILED", uploadError);
+        return { success: false, error: "CARD_PHOTO_UPLOAD_FAILED" };
+      }
+    }
+
+    const isStandalone = !existing.student_id;
+    const nextHolderName = isStandalone
+      ? (parsed.data.holderName !== undefined ? (parsed.data.holderName?.trim() || null) : (existing.holder_name as string | null))
+      : null;
+    if (isStandalone && !nextHolderName) {
+      if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
+      return { success: false, error: "INVALID_INPUT" };
+    }
+
+    const nextInstitution = parsed.data.holderInstitution !== undefined
+      ? (parsed.data.holderInstitution?.trim() || null)
+      : (existing.holder_institution as string | null);
+    const nextMemberSince = parsed.data.memberSince !== undefined
+      ? parsed.data.memberSince
+      : (existing.member_since as string | null);
+    const nextValidityEnd = parsed.data.validityEnd !== undefined
+      ? parsed.data.validityEnd
+      : (existing.validity_end as string | null);
+    const nextPhotoUrl = uploadedUrl ?? (existing.photo_url as string | null);
+
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    const recordChange = (field: string, before: unknown, after: unknown) => {
+      if ((before ?? null) !== (after ?? null)) {
+        changes[field] = { from: before ?? null, to: after ?? null };
+      }
+    };
+    if (isStandalone) recordChange("holderName", existing.holder_name, nextHolderName);
+    recordChange("holderInstitution", existing.holder_institution, nextInstitution);
+    recordChange("memberSince", existing.member_since ? String(existing.member_since).slice(0, 10) : null, nextMemberSince);
+    recordChange("validityEnd", existing.validity_end ? String(existing.validity_end).slice(0, 10) : null, nextValidityEnd);
+    if (uploadedUrl) recordChange("photoFile", existing.photo_url, uploadedUrl);
+
+    if (Object.keys(changes).length === 0) {
+      return { success: true };
+    }
+
+    const priorHistory = Array.isArray(existing.edit_history) ? existing.edit_history : [];
+    const nextHistory = [
+      ...priorHistory,
+      { changedByRole: "admin", changedAt: new Date().toISOString(), changes },
+    ].slice(-20);
+
+    const updated = await sql`
+      UPDATE public.membership_cards
+      SET holder_name = ${isStandalone ? nextHolderName : null},
+          holder_institution = ${nextInstitution},
+          member_since = ${nextMemberSince}::date,
+          validity_end = ${nextValidityEnd}::date,
+          photo_url = ${nextPhotoUrl},
+          edit_history = ${JSON.stringify(nextHistory)}::jsonb,
+          updated_at = NOW()
+      WHERE id::text = ${parsed.data.cardId}
+      RETURNING id::text AS id
+    `;
+    if (updated.length === 0) {
+      if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
+      return { success: false, error: "NOT_FOUND" };
+    }
+
+    if (uploadedUrl && existing.photo_url && existing.photo_url !== uploadedUrl) {
+      await deleteBlobSafely(String(existing.photo_url), "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
+    }
+
+    revalidatePath("/admin/membership-cards");
+    revalidatePath("/dashboard/MembershipCard");
+    revalidatePath("/certifications");
+    return { success: true };
+  } catch (error) {
+    if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
+    console.error("MEMBERSHIP_CARD_UPDATE_FAILED", error);
+    return { success: false, error: classifyCredentialDbError(error, "MEMBERSHIP_CARD_UPDATE_FAILED") };
   }
 }
 

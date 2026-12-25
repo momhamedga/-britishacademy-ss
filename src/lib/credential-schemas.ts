@@ -82,3 +82,32 @@ export const MembershipPhotoUpdateSchema = z.object({
 export const MembershipPhotoRemoveSchema = z.object({
   cardId: z.string().trim().min(1).max(64),
 });
+
+const OptionalCertificateFileSchema = z.custom<File>((value) => {
+  if (typeof File === "undefined" || !(value instanceof File)) return false;
+  return value.size > 0
+    && value.size <= 4 * 1024 * 1024
+    && ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(value.type);
+}, "Choose a PDF, JPG, PNG, or WebP file no larger than 4 MB.").nullable().optional();
+
+export const CertificateEditSchema = z.object({
+  certificateId: z.string().trim().min(1).max(64),
+  holderName: z.string().trim().max(200).nullable().optional(),
+  courseName: z.string().trim().max(200).nullable().optional(),
+  holderInstitution: z.string().trim().max(200).nullable().optional(),
+  trainerName: z.string().trim().max(200).nullable().optional(),
+  hours: z.number().positive().max(1000).nullable().optional(),
+  result: z.string().trim().max(200).nullable().optional(),
+  location: z.string().trim().max(200).nullable().optional(),
+  signatureName: z.string().trim().max(200).nullable().optional(),
+  certificateFile: OptionalCertificateFileSchema,
+});
+
+export const MembershipCardEditSchema = z.object({
+  cardId: z.string().trim().min(1).max(64),
+  holderName: z.string().trim().max(200).nullable().optional(),
+  holderInstitution: z.string().trim().max(200).nullable().optional(),
+  memberSince: z.string().date().nullable().optional(),
+  validityEnd: z.string().date().nullable().optional(),
+  photoFile: MembershipPhotoSchema.nullable().optional(),
+});

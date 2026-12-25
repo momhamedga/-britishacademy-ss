@@ -11,6 +11,8 @@ import {
   revokeCertificate,
   revokeMembershipCard,
   searchStudentsForCredentials,
+  updateCertificate,
+  updateMembershipCard,
 } from "@/actions/credential-actions";
 import PageHeader from "./ui/PageHeader";
 import Card from "./ui/Card";
@@ -44,11 +46,19 @@ interface CredentialCodeChange {
   changedAt: string | null;
 }
 
+interface CredentialEditEntry {
+  changedByRole: string;
+  changedAt: string;
+  changes: Record<string, { from: unknown; to: unknown }>;
+}
+
 interface CertificateOption {
   id: string;
+  student_id: string | null;
   student_name: string;
   course_name: string;
   certificate_code: string;
+  certificate_url: string | null;
   holder_institution: string | null;
   trainer_name: string | null;
   hours: number | string | null;
@@ -60,11 +70,13 @@ interface CertificateOption {
   code_changed_by_role: string | null;
   code_changed_at: string | null;
   code_change_history: CredentialCodeChange[] | null;
+  edit_history: CredentialEditEntry[] | null;
   revoked_at: string | null;
 }
 
 interface CardOption {
   id: string;
+  student_id: string | null;
   student_name: string;
   card_code: string;
   validity_end: string | null;
@@ -76,6 +88,7 @@ interface CardOption {
   code_changed_by_role: string | null;
   code_changed_at: string | null;
   code_change_history: CredentialCodeChange[] | null;
+  edit_history: CredentialEditEntry[] | null;
   revoked_at: string | null;
 }
 
@@ -403,6 +416,22 @@ function PhotoUploadControl({
   );
 }
 
+function EditHistoryList({ entries }: { entries: CredentialEditEntry[] | null }) {
+  if (!entries || entries.length === 0) return null;
+  return (
+    <div className="grid gap-1 rounded-ba-sm border border-ba-border bg-ba-surface-2 p-2">
+      <p className="ba-label text-ba-text-muted">Edit history</p>
+      {entries.map((entry, idx) => (
+        <p key={`${entry.changedAt}-${idx}`} className="text-xs text-ba-text-muted">
+          Edited by {entry.changedByRole} role ·{" "}
+          {entry.changedAt ? new Date(entry.changedAt).toLocaleString() : "Date not recorded"} ·{" "}
+          {Object.keys(entry.changes).join(", ")}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
@@ -412,6 +441,54 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const [code, setCode] = useState(certificate.certificate_code);
   const [codeMessage, setCodeMessage] = useState("");
   const [isSavingCode, setIsSavingCode] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editHolderName, setEditHolderName] = useState(certificate.student_name);
+  const [editCourseName, setEditCourseName] = useState(certificate.course_name === "Unlinked" ? "" : certificate.course_name);
+  const [editInstitution, setEditInstitution] = useState(certificate.holder_institution ?? "");
+  const [editTrainer, setEditTrainer] = useState(certificate.trainer_name ?? "");
+  const [editHours, setEditHours] = useState(certificate.hours !== null && certificate.hours !== undefined ? String(certificate.hours) : "");
+  const [editResult, setEditResult] = useState(certificate.result ?? "");
+  const [editLocation, setEditLocation] = useState(certificate.location ?? "");
+  const [editSignature, setEditSignature] = useState(certificate.signature_name ?? "");
+  const [editFile, setEditFile] = useState<File | null>(null);
+
+  const saveEdit = async () => {
+    const hoursErr = validateHours(editHours);
+    if (hoursErr) {
+      setEditError(hoursErr);
+      return;
+    }
+    setIsSavingEdit(true);
+    setEditError("");
+    try {
+      const result = await updateCertificate({
+        certificateId: certificate.id,
+        holderName: certificate.student_id ? undefined : editHolderName,
+        courseName: editCourseName || null,
+        holderInstitution: editInstitution || null,
+        trainerName: editTrainer || null,
+        hours: editHours ? Number(editHours) : null,
+        result: editResult || null,
+        location: editLocation || null,
+        signatureName: editSignature || null,
+        certificateFile: editFile,
+      });
+      if (result.success) {
+        setEditFile(null);
+        setIsEditing(false);
+        router.refresh();
+      } else {
+        setEditError(issueErrorMessage(result.error));
+      }
+    } catch (err) {
+      console.error("CERTIFICATE_UPDATE_FAILED", err);
+      setEditError("The certificate could not be updated. Please try again.");
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   const revoke = async () => {
     if (isRevoking || certificate.revoked_at) return;
@@ -493,9 +570,76 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
           </div>
         )}
         {codeMessage && <p role="alert" className="ba-body text-ba-danger">{codeMessage}</p>}
+        <EditHistoryList entries={certificate.edit_history} />
+        {isEditing ? (
+          <div className="mt-2 grid grid-cols-1 gap-3 rounded-ba-sm border border-ba-border bg-ba-surface-2 p-3 md:grid-cols-2">
+            {!certificate.student_id && (
+              <FormField id={`edit-cert-holder-${certificate.id}`} label="Holder name">
+                <Input id={`edit-cert-holder-${certificate.id}`} value={editHolderName} maxLength={200} onChange={(event) => setEditHolderName(event.target.value)} />
+              </FormField>
+            )}
+            <FormField id={`edit-cert-course-${certificate.id}`} label="Course name">
+              <Input id={`edit-cert-course-${certificate.id}`} value={editCourseName} maxLength={200} onChange={(event) => setEditCourseName(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-cert-inst-${certificate.id}`} label="Institution">
+              <Input id={`edit-cert-inst-${certificate.id}`} value={editInstitution} maxLength={200} onChange={(event) => setEditInstitution(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-cert-trainer-${certificate.id}`} label="Trainer name">
+              <Input id={`edit-cert-trainer-${certificate.id}`} value={editTrainer} maxLength={200} onChange={(event) => setEditTrainer(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-cert-hours-${certificate.id}`} label="Hours" error={editHours ? validateHours(editHours) : null}>
+              <Input id={`edit-cert-hours-${certificate.id}`} type="number" min="0.01" max="1000" step="0.01" value={editHours} onChange={(event) => setEditHours(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-cert-result-${certificate.id}`} label="Result">
+              <Input id={`edit-cert-result-${certificate.id}`} value={editResult} maxLength={200} onChange={(event) => setEditResult(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-cert-location-${certificate.id}`} label="Location">
+              <Input id={`edit-cert-location-${certificate.id}`} value={editLocation} maxLength={200} onChange={(event) => setEditLocation(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-cert-sig-${certificate.id}`} label="Signature name">
+              <Input id={`edit-cert-sig-${certificate.id}`} value={editSignature} maxLength={200} onChange={(event) => setEditSignature(event.target.value)} />
+            </FormField>
+            <div className="md:col-span-2">
+              <FormField id={`edit-cert-file-${certificate.id}-file`} label="Replace certificate file" hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB.">
+                <FileDrop
+                  id={`edit-cert-file-${certificate.id}`}
+                  label="Replace certificate file"
+                  urlValue=""
+                  previewSrc={certificate.certificate_url || "/logo.webp"}
+                  selectedFileName={editFile?.name ?? null}
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  showPreview={false}
+                  showUrlInput={false}
+                  showLabel={false}
+                  chooseLabel="Choose file"
+                  disabled={isSavingEdit}
+                  onUrlChange={() => {}}
+                  onFileSelect={setEditFile}
+                  onRemove={() => setEditFile(null)}
+                />
+              </FormField>
+            </div>
+            {editError && <p role="alert" className="md:col-span-2 ba-body text-ba-danger">{editError}</p>}
+            <div className="md:col-span-2 flex flex-wrap gap-2">
+              <Button variant="primary" size="sm" loading={isSavingEdit} onClick={() => { void saveEdit(); }}>
+                Save changes
+              </Button>
+              <Button variant="ghost" size="sm" disabled={isSavingEdit} onClick={() => { setIsEditing(false); setEditError(""); setEditFile(null); }}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
       {error && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
-      <div className="mt-3">
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          disabled={isRevoking}
+          onClick={() => { setIsEditing((prev) => !prev); setEditError(""); }}
+        >
+          {isEditing ? "Close editor" : "Edit"}
+        </Button>
         <Button
           variant="danger"
           disabled={Boolean(certificate.revoked_at)}
@@ -549,6 +693,41 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   const [photoMessage, setPhotoMessage] = useState("");
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editHolderName, setEditHolderName] = useState(card.student_name);
+  const [editInstitution, setEditInstitution] = useState(card.holder_institution ?? "");
+  const [editMemberSince, setEditMemberSince] = useState(card.member_since ? String(card.member_since).slice(0, 10) : "");
+  const [editValidityEnd, setEditValidityEnd] = useState(card.validity_end ? String(card.validity_end).slice(0, 10) : "");
+  const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
+
+  const saveEdit = async () => {
+    setIsSavingEdit(true);
+    setEditError("");
+    try {
+      const result = await updateMembershipCard({
+        cardId: card.id,
+        holderName: card.student_id ? undefined : editHolderName,
+        holderInstitution: editInstitution || null,
+        memberSince: editMemberSince || null,
+        validityEnd: editValidityEnd || null,
+        photoFile: editPhotoFile,
+      });
+      if (result.success) {
+        setEditPhotoFile(null);
+        setIsEditing(false);
+        router.refresh();
+      } else {
+        setEditError(issueErrorMessage(result.error));
+      }
+    } catch (err) {
+      console.error("MEMBERSHIP_CARD_UPDATE_FAILED", err);
+      setEditError("The membership card could not be updated. Please try again.");
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   const revoke = async () => {
     if (isRevoking || card.revoked_at) return;
@@ -675,9 +854,56 @@ function MembershipCardRow({ card }: { card: CardOption }) {
           <Button fullWidth size="sm" disabled={isSavingPhoto || !photoFile} loading={isSavingPhoto} onClick={() => { void updatePhoto(); }}>Replace photo</Button>
         </div>
         {photoMessage && <p role="alert" className="text-sm">{photoMessage}</p>}
+        <EditHistoryList entries={card.edit_history} />
+        {isEditing ? (
+          <div className="mt-2 grid grid-cols-1 gap-3 rounded-ba-sm border border-ba-border bg-ba-surface-2 p-3 md:grid-cols-2">
+            {!card.student_id && (
+              <FormField id={`edit-card-holder-${card.id}`} label="Holder name">
+                <Input id={`edit-card-holder-${card.id}`} value={editHolderName} maxLength={200} onChange={(event) => setEditHolderName(event.target.value)} />
+              </FormField>
+            )}
+            <FormField id={`edit-card-inst-${card.id}`} label="Institution">
+              <Input id={`edit-card-inst-${card.id}`} value={editInstitution} maxLength={200} onChange={(event) => setEditInstitution(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-card-since-${card.id}`} label="Member since">
+              <Input id={`edit-card-since-${card.id}`} type="date" value={editMemberSince} onChange={(event) => setEditMemberSince(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-card-expiry-${card.id}`} label="Expiry date">
+              <Input id={`edit-card-expiry-${card.id}`} type="date" value={editValidityEnd} onChange={(event) => setEditValidityEnd(event.target.value)} />
+            </FormField>
+            <div className="md:col-span-2">
+              <FormField id={`edit-card-photo-${card.id}-file`} label="Replace member photo" hint="Optional. JPG, PNG, or WebP, up to 4 MB.">
+                <PhotoUploadControl
+                  id={`edit-card-photo-${card.id}`}
+                  file={editPhotoFile}
+                  photoUrl={card.photo_url}
+                  onFileChange={setEditPhotoFile}
+                  showControlLabel={false}
+                  disabled={isSavingEdit}
+                />
+              </FormField>
+            </div>
+            {editError && <p role="alert" className="md:col-span-2 ba-body text-ba-danger">{editError}</p>}
+            <div className="md:col-span-2 flex flex-wrap gap-2">
+              <Button variant="primary" size="sm" loading={isSavingEdit} onClick={() => { void saveEdit(); }}>
+                Save changes
+              </Button>
+              <Button variant="ghost" size="sm" disabled={isSavingEdit} onClick={() => { setIsEditing(false); setEditError(""); setEditPhotoFile(null); }}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
       {error && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
-      <div className="mt-3">
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          disabled={isRevoking}
+          onClick={() => { setIsEditing((prev) => !prev); setEditError(""); }}
+        >
+          {isEditing ? "Close editor" : "Edit"}
+        </Button>
         <Button
           variant="danger"
           disabled={Boolean(card.revoked_at)}
