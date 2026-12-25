@@ -20,6 +20,7 @@ import Select from "./ui/Select";
 import FormField from "./ui/FormField";
 import FileDrop from "./ui/FileDrop";
 import StudentSearchResults from "./StudentSearchResults";
+import { createCredentialPhotoRemoveHandler } from "@/lib/file-drop-control";
 import {
   CredentialStudentSearchController,
   clearCredentialStudentSearch,
@@ -242,10 +243,11 @@ function PhotoUploadControl({
       disabled={disabled}
       onUrlChange={() => {}}
       onFileSelect={selectFile}
-      onRemove={() => {
-        if (file) selectFile(null);
-        else onRemoveCurrentPhoto?.();
-      }}
+      onRemove={createCredentialPhotoRemoveHandler(
+        file,
+        () => selectFile(null),
+        onRemoveCurrentPhoto
+      )}
     />
   );
 }

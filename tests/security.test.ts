@@ -23,6 +23,12 @@ import {
   type CredentialStudentSearchState,
 } from "../src/lib/credential-student-search.ts";
 import StudentSearchResults from "../src/components/admin/StudentSearchResults.ts";
+import {
+  createCredentialPhotoRemoveHandler,
+  handleFileDropRemove,
+  hasFileDropValue,
+  resetFileInputIfCleared,
+} from "../src/lib/file-drop-control.ts";
 import { createVerifiedCredential, executeCredentialVerification } from "../src/lib/credential-verification.ts";
 import {
   executeCredentialCodeChange,
@@ -1103,6 +1109,40 @@ describe("Credentials: course links, revocation, and student ownership", () => {
       },
     }), /database insert failed/);
     assert.equal(cleanedUp, true);
+  });
+
+  it("keeps Remove available for an existing card photo and calls its remover", () => {
+    const input = { value: "old-member-photo.png" };
+    let removeCalls = 0;
+    const removeExistingPhoto = createCredentialPhotoRemoveHandler(
+      null,
+      () => assert.fail("An existing photo should not clear a newly selected file"),
+      () => { removeCalls += 1; }
+    );
+    const hasPhoto = hasFileDropValue({
+      selectedFileName: null,
+      urlValue: "",
+      previewSrc: "https://blob.test/existing-member-photo.png",
+      fallbackSrc: "/logo.webp",
+    });
+    const TestButton = ({ onClick }: { onClick: () => void }) =>
+      createElement("button", { type: "button", onClick }, "Remove");
+    const control = hasPhoto
+      ? createElement(TestButton, {
+        onClick: () => handleFileDropRemove({ current: input }, removeExistingPhoto),
+      })
+      : null;
+
+    assert.ok(control);
+    const markup = renderToStaticMarkup(control);
+    assert.match(markup, />Remove</);
+    control.props.onClick();
+    assert.equal(input.value, "");
+    assert.equal(removeCalls, 1);
+
+    input.value = "member-photo.png";
+    resetFileInputIfCleared(null, input);
+    assert.equal(input.value, "", "clearing the selected filename resets the native input for reuse");
   });
 
   it("verification marks revoked records and withholds their file URLs", async () => {

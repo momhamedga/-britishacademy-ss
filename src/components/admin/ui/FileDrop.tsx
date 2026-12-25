@@ -1,10 +1,15 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import Image from "next/image";
 import { Upload, X } from "lucide-react";
 import Button from "./Button";
 import Input from "./Input";
+import {
+  handleFileDropRemove,
+  hasFileDropValue,
+  resetFileInputIfCleared,
+} from "@/lib/file-drop-control";
 
 export interface FileDropProps {
   id: string;
@@ -48,7 +53,20 @@ export default function FileDrop({
   const inputRef = useRef<HTMLInputElement>(null);
   const resolvedPreviewSrc = previewSrc || fallbackSrc;
   const isFallback = resolvedPreviewSrc === fallbackSrc;
-  const hasValue = Boolean(selectedFileName || (urlValue && urlValue !== fallbackSrc));
+  const hasValue = hasFileDropValue({
+    selectedFileName,
+    urlValue: urlValue ?? "",
+    previewSrc,
+    fallbackSrc,
+  });
+
+  useEffect(() => {
+    resetFileInputIfCleared(selectedFileName, inputRef.current);
+  }, [selectedFileName]);
+
+  const handleRemove = () => {
+    handleFileDropRemove(inputRef, onRemove);
+  };
 
   return (
     <div
@@ -72,10 +90,7 @@ export default function FileDrop({
             variant="ghost"
             size="sm"
             disabled={disabled}
-            onClick={() => {
-              if (inputRef.current) inputRef.current.value = "";
-              onRemove();
-            }}
+            onClick={handleRemove}
           >
             <X className="h-4 w-4" aria-hidden="true" />
             <span>Remove</span>
