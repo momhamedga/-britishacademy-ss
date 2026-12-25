@@ -39,7 +39,13 @@ export default function StudentSearchResults({
   onRetry: () => void;
   ButtonComponent: ComponentType<StudentSearchActionButtonProps>;
 }): ReactElement | null {
-  if (selectedStudent) {
+  const effectiveSelected =
+    selectedStudent ??
+    (selectedStudentId
+      ? students.find((match) => match.id === selectedStudentId) ?? null
+      : null);
+
+  if (effectiveSelected) {
     return createElement(
       "div",
       {
@@ -48,9 +54,9 @@ export default function StudentSearchResults({
         className: "grid min-w-0 gap-2 rounded-ba-sm border border-ba-navy-800 bg-ba-surface-2 p-3",
       },
       createElement("span", { className: "ba-label text-ba-navy-900" }, "Selected student"),
-      createElement("span", { className: "font-medium" }, selectedStudent.name),
-      createElement("span", { className: "text-sm break-all" }, `Student ID: ${selectedStudent.student_id}`),
-      createElement("span", { className: "text-sm break-all" }, selectedStudent.email),
+      createElement("span", { className: "font-medium" }, effectiveSelected.name),
+      createElement("span", { className: "text-sm break-all" }, `Student ID: ${effectiveSelected.student_id}`),
+      createElement("span", { className: "text-sm break-all" }, effectiveSelected.email),
       createElement(
         "div",
         { className: "flex flex-wrap gap-2" },

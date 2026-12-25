@@ -902,6 +902,25 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     controller.dispose();
   });
 
+  it("never renders the match list alongside a selected student even when selectedStudent is null", () => {
+    const students = [
+      { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" },
+      { id: "student-2", student_id: "BA-1002", name: "Jordan Example", email: "jordan@example.com" },
+    ];
+    const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps({
+        ...clearCredentialStudentSearch(),
+        students,
+        selectedStudentId: "student-1",
+        selectedStudent: null,
+      }),
+    }));
+    assert.match(markup, /aria-label="Selected student"/);
+    assert.match(markup, /Avery Example/);
+    assert.doesNotMatch(markup, /Jordan Example/);
+    assert.doesNotMatch(markup, /Use this student/);
+  });
+
   it("keeps credential revoke state per row and refreshes after successful actions", () => {
     const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
     assert.match(source, /certificates\.map\(\(certificate\) => \(\s*<CertificateRow key=\{certificate\.id\}/);
