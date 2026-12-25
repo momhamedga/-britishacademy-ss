@@ -14,7 +14,6 @@ import {
   restoreMembershipCard,
   revokeCertificate,
   revokeMembershipCard,
-  searchStudentsForCredentials,
   updateCertificate,
   updateMembershipCard,
 } from "@/actions/credential-actions";
@@ -281,6 +280,41 @@ function FormFeedback({
   );
 }
 
+function handleStaleServerAction(
+  err: unknown,
+  setStatus?: (status: { kind: "pending" | "success" | "error"; message: string }) => void
+): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  const isStale =
+    msg.includes("An unexpected response was received from the server") ||
+    msg.includes("Failed to find Server Action") ||
+    msg.includes("was not found on the server");
+  if (!isStale) return false;
+
+  if (typeof window !== "undefined") {
+    try {
+      const key = "ba_stale_action_reload_at";
+      const last = Number(window.sessionStorage.getItem(key) ?? "0");
+      if (!Number.isFinite(last) || Date.now() - last > 10_000) {
+        window.sessionStorage.setItem(key, String(Date.now()));
+        setStatus?.({
+          kind: "error",
+          message: "This page was open across a site update. Reloading to reconnect…",
+        });
+        window.location.reload();
+        return true;
+      }
+    } catch {
+      // sessionStorage may be unavailable; fall through to message
+    }
+  }
+  setStatus?.({
+    kind: "error",
+    message: "This page is out of date after a site update. Please reload the page and try again.",
+  });
+  return true;
+}
+
 function StudentPicker({
   onSelect,
   inputId,
@@ -296,10 +330,17 @@ function StudentPicker({
     () =>
       new CredentialStudentSearchController(
         async (searchQuery, signal) => {
-          const response = await searchStudentsForCredentials({ query: searchQuery });
+          const response = await fetch(
+            `/api/admin/students?q=${encodeURIComponent(searchQuery)}`,
+            { signal, cache: "no-store" }
+          );
           if (signal.aborted) throw new Error("Student search was aborted");
-          if (!response.success) throw new Error("Student search failed");
-          return response.data as StudentOption[];
+          if (!response.ok) throw new Error("Student search failed");
+          const payload = (await response.json()) as { success?: boolean; data?: StudentOption[] };
+          if (!payload.success || !Array.isArray(payload.data)) {
+            throw new Error("Student search failed");
+          }
+          return payload.data;
         },
         setSearchState,
         onSelect
@@ -610,6 +651,7 @@ function CertificateRow({
         setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
+      if (handleStaleServerAction(err, setRowStatus)) return;
       console.error("CERTIFICATE_UPDATE_FAILED", err);
       const msg = "The certificate could not be updated. Please try again.";
       setEditError(msg);
@@ -646,6 +688,7 @@ function CertificateRow({
         setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
+      if (handleStaleServerAction(err, setRowStatus)) return;
       console.error("CERTIFICATE_REVOKE_FAILED", err);
       const msg = "The certificate could not be revoked. Please try again.";
       setError(msg);
@@ -986,6 +1029,7 @@ function MembershipCardRow({
         setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
+      if (handleStaleServerAction(err, setRowStatus)) return;
       console.error("MEMBERSHIP_CARD_UPDATE_FAILED", err);
       const msg = "The membership card could not be updated. Please try again.";
       setEditError(msg);
@@ -1022,6 +1066,7 @@ function MembershipCardRow({
         setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
+      if (handleStaleServerAction(err, setRowStatus)) return;
       console.error("MEMBERSHIP_CARD_REVOKE_FAILED", err);
       const msg = "The membership card could not be revoked. Please try again.";
       setError(msg);
