@@ -38,25 +38,25 @@ export default function TopBar({
   };
 
   return (
-    <header className="h-16 bg-white border-b border-ba-border px-4 md:px-8 flex items-center justify-between gap-4 sticky top-0 z-30">
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="h-16 bg-white border-b border-ba-border px-3 md:px-8 flex items-center justify-between gap-2 md:gap-4 sticky top-0 z-30">
+      <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
         <Button
           type="button"
           variant="ghost"
           size="md"
           onClick={onOpenMobile}
           aria-label="Open navigation"
-          className="md:hidden px-2"
+          className="md:hidden px-2 shrink-0"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
         </Button>
         <div className="flex items-center gap-2 min-w-0">
-          <div className="md:hidden">
+          <div className="md:hidden min-w-0">
             <BrandLockup variant="topbar" />
           </div>
           {!hideSectionLabel && (
             <>
-              <span className="hidden sm:inline md:hidden text-ba-text-faint" aria-hidden="true">
+              <span className="hidden sm:inline md:hidden text-ba-text-faint shrink-0" aria-hidden="true">
                 /
               </span>
               <span className="hidden sm:inline md:hidden ba-label text-ba-text truncate">
@@ -72,6 +72,7 @@ export default function TopBar({
         size="md"
         loading={isPending}
         onClick={handleSignOut}
+        className="shrink-0 px-3 md:px-4"
       >
         Sign out
       </Button>

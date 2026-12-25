@@ -147,19 +147,19 @@ export default async function PublicVerifyPage({
   const normalizedInput = normalizeVerifyCode(rawCode);
 
   return (
-    <main className="min-h-screen bg-ba-surface px-4 pt-28 pb-16 md:px-8 md:pt-32">
+    <main className="ba-admin min-h-screen bg-ba-surface px-4 pt-28 pb-16 md:px-8 md:pt-32">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         <header className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold text-ba-navy-900">Verify a credential</h1>
-          <p className="text-sm text-ba-text-muted">
+          <h1 className="ba-h1 text-ba-navy-900">Verify a credential</h1>
+          <p className="ba-body text-ba-text-muted">
             Enter a British Academy certificate code or membership card number to check its current status.
           </p>
         </header>
 
         <section className="rounded-ba-md border border-ba-border bg-white p-6 shadow-ba-sm">
-          <form method="GET" action="/verify" className="flex flex-col gap-4">
+          <form method="GET" action="/verify" noValidate className="flex flex-col gap-4">
             <fieldset className="flex flex-wrap gap-3">
-              <legend className="mb-2 text-sm font-medium text-ba-text">Credential type</legend>
+              <legend className="mb-2 ba-label text-ba-text">Credential type</legend>
               {[
                 { value: "all", label: "Any credential" },
                 { value: "certificate", label: "Certificate" },
@@ -182,7 +182,7 @@ export default async function PublicVerifyPage({
             </fieldset>
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="verify-code" className="text-sm font-medium text-ba-text">
+              <label htmlFor="verify-code" className="ba-label text-ba-text">
                 Credential code
               </label>
               <input
@@ -205,22 +205,22 @@ export default async function PublicVerifyPage({
 
         {result.outcome === "locked_out" && (
           <section role="alert" className="rounded-ba-md border border-ba-danger/40 bg-ba-danger/10 p-6">
-            <h2 className="text-lg font-semibold text-ba-danger">Verification temporarily locked</h2>
-            <p className="mt-1 text-sm text-ba-danger">{result.message}</p>
+            <h2 className="ba-title text-ba-danger">Verification temporarily locked</h2>
+            <p className="mt-1 ba-body text-ba-danger">{result.message}</p>
           </section>
         )}
 
         {result.outcome === "not_found" && (
           <section role="status" className="rounded-ba-md border border-ba-border bg-white p-6">
-            <h2 className="text-lg font-semibold text-ba-text">Not found</h2>
-            <p className="mt-1 text-sm text-ba-text-muted">{result.message}</p>
+            <h2 className="ba-title text-ba-text">Not found</h2>
+            <p className="mt-1 ba-body text-ba-text-muted">{result.message}</p>
           </section>
         )}
 
         {result.outcome === "archived" && (
           <section role="status" className="rounded-ba-md border border-ba-warning/50 bg-white p-6">
-            <h2 className="text-lg font-semibold text-ba-warning">Not valid (Archived)</h2>
-            <p className="mt-1 text-sm text-ba-text">{result.message}</p>
+            <h2 className="ba-title text-ba-warning">Not valid (Archived)</h2>
+            <p className="mt-1 ba-body text-ba-text">{result.message}</p>
           </section>
         )}
 
@@ -228,8 +228,8 @@ export default async function PublicVerifyPage({
           <section className="rounded-ba-md border border-ba-border bg-white p-6 shadow-ba-sm">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-ba-border pb-4">
               <div>
-                <h2 className="text-lg font-semibold text-ba-text">{result.holderName}</h2>
-                <p className="text-sm text-ba-text-muted">{result.code}</p>
+                <h2 className="ba-title text-ba-text">{result.holderName}</h2>
+                <p className="ba-body text-ba-text-muted ba-tabular">{result.code}</p>
               </div>
               <span
                 className={
@@ -276,8 +276,8 @@ export default async function PublicVerifyPage({
                   />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-ba-text">{result.holderName}</h2>
-                  <p className="text-sm text-ba-text-muted">{result.licenceNumber}</p>
+                  <h2 className="ba-title text-ba-text">{result.holderName}</h2>
+                  <p className="ba-body text-ba-text-muted ba-tabular">{result.licenceNumber}</p>
                 </div>
               </div>
               <span

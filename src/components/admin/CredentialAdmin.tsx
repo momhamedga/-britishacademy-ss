@@ -215,7 +215,7 @@ function validateCertificateFields(fields: {
   if (fields.signatureName.length > 200) errors.signatureName = "Signature name cannot exceed 200 characters.";
   if (fields.certificateFile) {
     if (fields.certificateFile.size === 0 || fields.certificateFile.size > MAX_CREDENTIAL_FILE_BYTES || !ALLOWED_CERT_TYPES.includes(fields.certificateFile.type)) {
-      errors.certificateFile = "Choose a PDF, JPG, PNG, or WebP file no larger than 4 MB.";
+      errors.certificateFile = "Choose a PDF, JPG, PNG or WebP file no larger than 4 MB.";
     }
   }
   if (fields.codeMode === "custom") {
@@ -249,7 +249,7 @@ function validateMembershipCardFields(fields: {
   if (fields.validityEnd && !ISO_DATE_RE.test(fields.validityEnd)) errors.validityEnd = "Enter a valid date (YYYY-MM-DD).";
   if (fields.photoFile) {
     if (fields.photoFile.size === 0 || fields.photoFile.size > MAX_CREDENTIAL_FILE_BYTES || !ALLOWED_PHOTO_TYPES.includes(fields.photoFile.type)) {
-      errors.photoFile = "Choose a JPG, PNG, or WebP photo no larger than 4 MB.";
+      errors.photoFile = "Choose a JPG, PNG or WebP photo no larger than 4 MB.";
     }
   }
   if (fields.codeMode === "custom") {
@@ -906,7 +906,7 @@ function CertificateRow({
               <Input id={`edit-cert-sig-${certificate.id}`} value={editSignature} maxLength={200} onChange={(event) => setEditSignature(event.target.value)} />
             </FormField>
             <div className="md:col-span-2">
-              <FormField id={`edit-cert-file-${certificate.id}-file`} label="Replace certificate file" hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB.">
+              <FormField id={`edit-cert-file-${certificate.id}-file`} label="Replace certificate file" hint="Optional. PDF, JPG, PNG or WebP, up to 4 MB.">
                 <FileDrop
                   id={`edit-cert-file-${certificate.id}`}
                   label="Replace certificate file"
@@ -1304,7 +1304,7 @@ function MembershipCardRow({
               <Input id={`edit-card-expiry-${card.id}`} type="date" value={editValidityEnd} onChange={(event) => setEditValidityEnd(event.target.value)} />
             </FormField>
             <div className="md:col-span-2">
-              <FormField id={`edit-card-photo-${card.id}-file`} label="Replace member photo" hint="Optional. JPG, PNG, or WebP, up to 4 MB.">
+              <FormField id={`edit-card-photo-${card.id}-file`} label="Replace member photo" hint="Optional. JPG, PNG or WebP, up to 4 MB.">
                 <PhotoUploadControl
                   id={`edit-card-photo-${card.id}`}
                   file={editPhotoFile}

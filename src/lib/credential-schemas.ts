@@ -47,7 +47,7 @@ export const CertificateIssueSchema = CredentialHolderAndCodeSchema.and(z.object
     return value.size > 0
       && value.size <= 4 * 1024 * 1024
       && ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(value.type);
-  }, "Choose a PDF, JPG, PNG, or WebP file no larger than 4 MB.").nullable().optional(),
+  }, "Choose a PDF, JPG, PNG or WebP file no larger than 4 MB.").nullable().optional(),
   trainerName: z.string().trim().max(200).nullable().optional(),
   hours: z.number().positive().max(1000).nullable().optional(),
   result: z.string().trim().max(200).nullable().optional(),
@@ -60,7 +60,7 @@ const MembershipPhotoSchema = z.custom<File>((value) => {
   return value.size > 0
     && value.size <= 4 * 1024 * 1024
     && ["image/jpeg", "image/png", "image/webp"].includes(value.type);
-}, "Choose a JPG, PNG, or WebP photo no larger than 4 MB.");
+}, "Choose a JPG, PNG or WebP photo no larger than 4 MB.");
 
 export const MembershipCardIssueSchema = CredentialHolderAndCodeSchema.and(z.object({
   programme: z.string().trim().max(200).nullable().optional(),
@@ -89,7 +89,7 @@ const OptionalCertificateFileSchema = z.custom<File>((value) => {
   return value.size > 0
     && value.size <= 4 * 1024 * 1024
     && ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(value.type);
-}, "Choose a PDF, JPG, PNG, or WebP file no larger than 4 MB.").nullable().optional();
+}, "Choose a PDF, JPG, PNG or WebP file no larger than 4 MB.").nullable().optional();
 
 export const CertificateEditSchema = z.object({
   certificateId: z.string().trim().min(1).max(64),
