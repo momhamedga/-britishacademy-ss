@@ -19,6 +19,7 @@ import Input from "./ui/Input";
 import Select from "./ui/Select";
 import FormField from "./ui/FormField";
 import FileDrop from "./ui/FileDrop";
+import Badge from "./ui/Badge";
 import ConfirmDialog from "./ui/ConfirmDialog";
 import StudentSearchResults from "./StudentSearchResults";
 import type { StudentSearchActionButtonProps } from "./StudentSearchResults";
@@ -345,7 +346,11 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   };
 
   return (
-    <Card title={certificate.student_name} description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}>
+    <Card
+      title={certificate.student_name}
+      description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}
+      action={certificate.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
+    >
       <div className="mt-2 grid gap-2">
         {certificate.holder_institution && <p className="text-sm">{certificate.holder_institution}</p>}
         {(certificate.code_change_history ?? (certificate.previous_code ? [{
@@ -364,11 +369,17 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
             .filter(Boolean)
             .join(" · ")}
         </p>
-        <div className="grid min-w-0 gap-2">
-          <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Certificate code" />
-          <Button fullWidth size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
-        </div>
-        {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
+        {certificate.revoked_at ? (
+          <p className="ba-body text-ba-danger">
+            Revoked — this certificate code can no longer be changed.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Certificate code" />
+            <Button size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
+          </div>
+        )}
+        {codeMessage && <p role="alert" className="ba-body text-ba-danger">{codeMessage}</p>}
       </div>
       {error && <p role="alert" className="mt-2 ba-body text-ba-danger">{error}</p>}
       <div className="mt-3">
@@ -509,7 +520,11 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   };
 
   return (
-    <Card title={card.student_name} description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}>
+    <Card
+      title={card.student_name}
+      description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}
+      action={card.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
+    >
       <div className="mt-2 grid gap-2">
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
         {card.member_since && <p className="text-sm">Member since {card.member_since}</p>}
@@ -524,11 +539,17 @@ function MembershipCardRow({ card }: { card: CardOption }) {
             {change.changedAt ? ` · ${new Date(change.changedAt).toLocaleString()}` : ""}
           </p>
         ))}
-        <div className="grid min-w-0 gap-2">
-          <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Membership code" />
-          <Button fullWidth size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
-        </div>
-        {codeMessage && <p role="alert" className="text-sm">{codeMessage}</p>}
+        {card.revoked_at ? (
+          <p className="ba-body text-ba-danger">
+            Revoked — this membership card code can no longer be changed.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} aria-label="Membership code" />
+            <Button size="sm" disabled={isSavingCode || !code.trim()} loading={isSavingCode} onClick={() => { void updateCode(); }}>Change code</Button>
+          </div>
+        )}
+        {codeMessage && <p role="alert" className="ba-body text-ba-danger">{codeMessage}</p>}
         <div className="grid gap-2">
           <PhotoUploadControl
             id={`card-photo-${card.id}`}
