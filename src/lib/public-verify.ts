@@ -1,4 +1,13 @@
-import type { VerificationLockoutRecord } from "./verification-lockout";
+export interface VerificationLockoutRecord {
+  wrong_count: number;
+  window_started_at: string | Date;
+  blocked_until: string | Date | null;
+}
+
+export interface LockoutEvaluation {
+  blocked: boolean;
+  retryAfterSeconds: number;
+}
 
 export const VERIFICATION_WINDOW_MS = 15 * 60 * 1000;
 export const VERIFICATION_SHORT_THRESHOLD = 3;
@@ -6,11 +15,11 @@ export const VERIFICATION_SHORT_BLOCK_MS = 5 * 60 * 1000;
 export const VERIFICATION_LONG_THRESHOLD = 6; // > 5 wrong attempts
 export const VERIFICATION_LONG_BLOCK_MS = 60 * 60 * 1000;
 
-function evaluateLockoutState(
+export function evaluateLockoutState(
   record: VerificationLockoutRecord | null,
   nowMs = Date.now(),
   isAdmin = false
-): { blocked: boolean; retryAfterSeconds: number } {
+): LockoutEvaluation {
   if (isAdmin || !record || !record.blocked_until) {
     return { blocked: false, retryAfterSeconds: 0 };
   }
@@ -24,7 +33,7 @@ function evaluateLockoutState(
   };
 }
 
-function nextLockoutAfterWrongAttempt(
+export function nextLockoutAfterWrongAttempt(
   record: VerificationLockoutRecord | null,
   nowMs = Date.now()
 ) {
@@ -70,6 +79,7 @@ export interface PublicCardRow {
   card_code: string;
   holder_name: string | null;
   holder_institution: string | null;
+  programme?: string | null;
   photo_url: string | null;
   member_since: string | null;
   validity_end: string | null;
@@ -218,7 +228,7 @@ export async function executePublicVerifyLookup(
         kind: "membership-card",
         code: card.card_code,
         holderName: card.holder_name,
-        programme: "Membership Card",
+        programme: card.programme?.trim() || "Membership Card",
         institution: card.holder_institution,
         photoUrl: card.photo_url,
         licenceNumber: card.card_code,

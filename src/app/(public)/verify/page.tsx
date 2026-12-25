@@ -10,8 +10,8 @@ import {
   normalizeVerifyType,
   type PublicCardRow,
   type PublicCertificateRow,
+  type VerificationLockoutRecord,
 } from "@/lib/public-verify";
-import type { VerificationLockoutRecord } from "@/lib/verification-lockout";
 
 export const dynamic = "force-dynamic";
 
@@ -111,6 +111,7 @@ export default async function PublicVerifyPage({
           SELECT mc.card_code,
                  COALESCE(s.name, mc.holder_name) AS holder_name,
                  mc.holder_institution,
+                 mc.programme,
                  mc.photo_url,
                  mc.member_since::text AS member_since,
                  mc.validity_end::text AS validity_end,
@@ -145,7 +146,7 @@ export default async function PublicVerifyPage({
   const normalizedInput = normalizeVerifyCode(rawCode);
 
   return (
-    <main className="min-h-screen bg-ba-surface px-4 py-12 md:px-8">
+    <main className="min-h-screen bg-ba-surface px-4 pt-28 pb-16 md:px-8 md:pt-32">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         <header className="flex flex-col gap-2">
           <h1 className="text-2xl font-bold text-ba-navy-900">Verify a credential</h1>

@@ -16,6 +16,7 @@ export default async function MembershipCardsAdminPage() {
     validity_end: string | null;
     member_since: string | null;
     holder_institution: string | null;
+    programme: string | null;
     photo_url: string | null;
     previous_code: string | null;
     code_changed_by: string | null;
@@ -35,6 +36,7 @@ export default async function MembershipCardsAdminPage() {
              mc.validity_end::text AS validity_end,
              mc.member_since::text AS member_since,
              mc.holder_institution,
+             mc.programme,
              mc.photo_url, mc.previous_code, mc.code_changed_by, mc.code_changed_by_role,
              mc.code_changed_at::text AS code_changed_at,
              mc.code_change_history, mc.edit_history,
@@ -49,7 +51,7 @@ export default async function MembershipCardsAdminPage() {
       cards = await sql`
         SELECT mc.id::text AS id, mc.student_id::text AS student_id, s.name AS student_name, mc.card_code,
                mc.validity_end::text AS validity_end, NULL::text AS member_since,
-               NULL::text AS holder_institution, NULL::text AS photo_url,
+               NULL::text AS holder_institution, NULL::text AS programme, NULL::text AS photo_url,
                NULL::text AS previous_code, NULL::text AS code_changed_by,
                NULL::text AS code_changed_by_role, NULL::text AS code_changed_at,
                NULL::jsonb AS code_change_history, NULL::jsonb AS edit_history,

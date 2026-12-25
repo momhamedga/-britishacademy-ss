@@ -88,6 +88,7 @@ interface CardOption {
   validity_end: string | null;
   member_since: string | null;
   holder_institution: string | null;
+  programme: string | null;
   photo_url: string | null;
   previous_code: string | null;
   code_changed_by: string | null;
@@ -588,6 +589,7 @@ const EDIT_FIELD_LABELS: Record<string, string> = {
   holderName: "Holder name",
   courseName: "Course name",
   holderInstitution: "Institution",
+  programme: "Programme",
   trainerName: "Trainer name",
   hours: "Hours",
   result: "Result",
@@ -1091,6 +1093,7 @@ function MembershipCardRow({
     }
   };
   const [editInstitution, setEditInstitution] = useState(card.holder_institution ?? "");
+  const [editProgramme, setEditProgramme] = useState(card.programme ?? "");
   const [editMemberSince, setEditMemberSince] = useState(card.member_since ? String(card.member_since).slice(0, 10) : "");
   const [editValidityEnd, setEditValidityEnd] = useState(card.validity_end ? String(card.validity_end).slice(0, 10) : "");
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
@@ -1104,6 +1107,7 @@ function MembershipCardRow({
         cardId: card.id,
         holderName: card.student_id ? undefined : editHolderName,
         holderInstitution: editInstitution || null,
+        programme: editProgramme || null,
         memberSince: editMemberSince || null,
         validityEnd: editValidityEnd || null,
         photoFile: editPhotoFile,
@@ -1115,6 +1119,7 @@ function MembershipCardRow({
           onUpdate?.(card.id, {
             ...(result.updated.student_name ? { student_name: result.updated.student_name } : {}),
             holder_institution: result.updated.holder_institution,
+            programme: result.updated.programme,
             member_since: result.updated.member_since,
             validity_end: result.updated.validity_end,
             photo_url: result.updated.photo_url,
@@ -1241,6 +1246,7 @@ function MembershipCardRow({
       action={card.archived_at ? <Badge variant="warning">Archived</Badge> : card.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
     >
       <div className="mt-2 grid gap-2">
+        {card.programme && <p className="text-sm font-medium text-ba-text">Programme: {card.programme}</p>}
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
         {card.member_since && <p className="text-sm">Member since {formatDateOnly(card.member_since)}</p>}
         {(card.code_change_history ?? (card.previous_code ? [{
@@ -1287,6 +1293,9 @@ function MembershipCardRow({
             )}
             <FormField id={`edit-card-inst-${card.id}`} label="Institution">
               <Input id={`edit-card-inst-${card.id}`} value={editInstitution} maxLength={200} onChange={(event) => setEditInstitution(event.target.value)} />
+            </FormField>
+            <FormField id={`edit-card-prog-${card.id}`} label="Programme">
+              <Input id={`edit-card-prog-${card.id}`} value={editProgramme} maxLength={200} onChange={(event) => setEditProgramme(event.target.value)} placeholder="e.g. Door Supervisor" />
             </FormField>
             <FormField id={`edit-card-since-${card.id}`} label="Member since">
               <Input id={`edit-card-since-${card.id}`} type="date" value={editMemberSince} onChange={(event) => setEditMemberSince(event.target.value)} />
@@ -1698,7 +1707,9 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
         ) : (
           <div className="space-y-2">
             {activeCertificates.map((certificate) => (
-              <CertificateRow key={certificate.id} certificate={certificate} onUpdate={updateCertItem} />
+              <div key={certificate.id} id={`cert-${certificate.id}`} className="scroll-mt-24">
+                <CertificateRow certificate={certificate} onUpdate={updateCertItem} />
+              </div>
             ))}
           </div>
         )}
@@ -1720,6 +1731,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   const [studentId, setStudentId] = useState("");
   const [holderName, setHolderName] = useState("");
   const [holderInstitution, setHolderInstitution] = useState("");
+  const [programme, setProgramme] = useState("");
   const [validityEnd, setValidityEnd] = useState("");
   const [memberSince, setMemberSince] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -1766,6 +1778,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
       studentId: holderType === "existing-student" ? studentId : undefined,
       holderName: holderType === "new-person" ? holderName : undefined,
       holderInstitution: holderInstitution || null,
+      programme: programme || null,
       validityEnd: validityEnd || null,
       memberSince: memberSince || null,
       photoFile,
@@ -1829,6 +1842,11 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           <div className={holderType === "existing-student" ? "min-w-0 md:col-span-2" : "min-w-0"}>
             <FormField id="card-institution" label="Institution" error={visibleError("holderInstitution")}>
               <Input id="card-institution" value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+          <div className="min-w-0 md:col-span-2">
+            <FormField id="card-programme" label="Programme">
+              <Input id="card-programme" value={programme} onChange={(event) => setProgramme(event.target.value)} maxLength={200} placeholder="e.g. Door Supervisor" />
             </FormField>
           </div>
           <div className="min-w-0">
@@ -1904,7 +1922,9 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
         ) : (
           <div className="space-y-2">
             {activeCards.map((card) => (
-              <MembershipCardRow key={card.id} card={card} onUpdate={updateCardItem} />
+              <div key={card.id} id={`card-${card.id}`} className="scroll-mt-24">
+                <MembershipCardRow card={card} onUpdate={updateCardItem} />
+              </div>
             ))}
           </div>
         )}

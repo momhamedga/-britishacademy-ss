@@ -112,6 +112,10 @@ export default function UnifiedTacticalFooter() {
                 <Globe size={11} className="text-[#D4AF37] animate-pulse" />
                 <span className="text-[8px] font-black text-white/40 uppercase tracking-widest">London HQ</span>
               </div>
+              <Link href="/verify" className="flex items-center gap-2.5 px-4 py-2 bg-white/3 border border-white/5 rounded-full hover:border-[#D4AF37]/50 transition-colors">
+                <ShieldCheck size={11} className="text-[#D4AF37]" />
+                <span className="text-[8px] font-black text-white/60 hover:text-white uppercase tracking-widest">Verify credential</span>
+              </Link>
               <div className="flex items-center gap-2.5 px-4 py-2 bg-[#D4AF37]/5 border border-[#D4AF37]/20 rounded-full">
                 <ShieldCheck size={11} className="text-[#D4AF37]" />
                 <span className="text-[8px] font-black text-[#D4AF37] uppercase tracking-widest">Verified 2026</span>

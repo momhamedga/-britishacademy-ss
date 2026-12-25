@@ -923,8 +923,8 @@ describe("Credentials: course links, revocation, and student ownership", () => {
 
   it("keeps credential revoke state per row and refreshes after successful actions", () => {
     const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
-    assert.match(source, /activeCertificates\.map\(\(certificate\) => \(\s*<CertificateRow key=\{certificate\.id\}/);
-    assert.match(source, /activeCards\.map\(\(card\) => \(\s*<MembershipCardRow key=\{card\.id\}/);
+    assert.match(source, /activeCertificates\.map\(\(certificate\) => \([\s\S]*?<CertificateRow[\s\S]*?certificate=\{certificate\}/);
+    assert.match(source, /activeCards\.map\(\(card\) => \([\s\S]*?<MembershipCardRow[\s\S]*?card=\{card\}/);
     assert.match(source, /function CertificateRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
     assert.match(source, /function MembershipCardRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
     assert.match(source, /const result = await revokeCertificate\(\{[\s\S]*?certificateId: certificate\.id,[\s\S]*?reason:/);

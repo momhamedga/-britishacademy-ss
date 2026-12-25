@@ -350,7 +350,7 @@ export async function updateMembershipCard(input: unknown) {
   try {
     const existingRows = await sql`
       SELECT id::text AS id, student_id::text AS student_id, holder_name,
-             holder_institution, member_since::text AS member_since,
+             holder_institution, programme, member_since::text AS member_since,
              validity_end::text AS validity_end, photo_url, edit_history, revoked_at
       FROM public.membership_cards
       WHERE id::text = ${parsed.data.cardId}
@@ -386,6 +386,9 @@ export async function updateMembershipCard(input: unknown) {
     const nextInstitution = parsed.data.holderInstitution !== undefined
       ? (parsed.data.holderInstitution?.trim() || null)
       : (existing.holder_institution as string | null);
+    const nextProgramme = parsed.data.programme !== undefined
+      ? (parsed.data.programme?.trim() || null)
+      : (existing.programme as string | null);
     const nextMemberSince = parsed.data.memberSince !== undefined
       ? parsed.data.memberSince
       : (existing.member_since as string | null);
@@ -402,6 +405,7 @@ export async function updateMembershipCard(input: unknown) {
     };
     if (isStandalone) recordChange("holderName", existing.holder_name, nextHolderName);
     recordChange("holderInstitution", existing.holder_institution, nextInstitution);
+    recordChange("programme", existing.programme, nextProgramme);
     recordChange("memberSince", existing.member_since ? String(existing.member_since).slice(0, 10) : null, nextMemberSince);
     recordChange("validityEnd", existing.validity_end ? String(existing.validity_end).slice(0, 10) : null, nextValidityEnd);
     if (uploadedUrl) recordChange("photoFile", existing.photo_url, uploadedUrl);
@@ -420,6 +424,7 @@ export async function updateMembershipCard(input: unknown) {
       UPDATE public.membership_cards
       SET holder_name = ${isStandalone ? nextHolderName : null},
           holder_institution = ${nextInstitution},
+          programme = ${nextProgramme},
           member_since = ${nextMemberSince}::date,
           validity_end = ${nextValidityEnd}::date,
           photo_url = ${nextPhotoUrl},
@@ -445,6 +450,7 @@ export async function updateMembershipCard(input: unknown) {
       updated: {
         student_name: isStandalone ? nextHolderName : undefined,
         holder_institution: nextInstitution,
+        programme: nextProgramme,
         member_since: nextMemberSince,
         validity_end: nextValidityEnd,
         photo_url: nextPhotoUrl,
@@ -511,11 +517,12 @@ export async function issueMembershipCard(input: unknown) {
         insert: (code) => insertForCredentialHolder(parsed.data, async (holder) => {
           const rows = await sql`
             INSERT INTO public.membership_cards
-              (student_id, holder_name, holder_institution, member_since,
+              (student_id, holder_name, holder_institution, programme, member_since,
                card_code, card_url, photo_url, validity_end, issued_at)
             VALUES
               (${holder.studentId}::uuid, ${holder.holderName},
-               ${parsed.data.holderInstitution ?? null}, ${parsed.data.memberSince ?? null}::date,
+               ${parsed.data.holderInstitution ?? null}, ${parsed.data.programme?.trim() || null},
+               ${parsed.data.memberSince ?? null}::date,
                ${code}, NULL, ${photoUrl}, ${parsed.data.validityEnd ?? null}::date, NOW())
             ON CONFLICT (card_code) DO NOTHING
             RETURNING id::text AS id, card_code

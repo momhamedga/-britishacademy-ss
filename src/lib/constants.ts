@@ -12,6 +12,7 @@ export const NAV_LINKS: NavLink[] = [
   { name: 'Programs', href: '/courses' },
   { name: 'Certifications', href: '/certifications' },
   { name: 'Memberships', href: '/Membership' },
+  { name: 'Verify', href: '/verify' },
   { name: 'About Us', href: '/about' },
     { name: 'Contact Us', href: '/contact' },
 ]

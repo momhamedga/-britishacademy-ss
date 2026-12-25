@@ -122,7 +122,7 @@ export default async function AdminStudentDetailPage({
                   description={row.certificate_code}
                   action={<Badge variant={variant}>{status}</Badge>}
                 >
-                  <Link href="/admin/certificates" className="ba-label text-ba-navy-800 underline hover:text-ba-navy-700">
+                  <Link href={`/admin/certificates#cert-${row.id}`} className="ba-label text-ba-navy-800 underline hover:text-ba-navy-700">
                     Open in Certificates
                   </Link>
                 </Card>
@@ -147,7 +147,7 @@ export default async function AdminStudentDetailPage({
                   description={row.validity_end ? `Valid until ${row.validity_end}` : "No expiry"}
                   action={<Badge variant={variant}>{status}</Badge>}
                 >
-                  <Link href="/admin/membership-cards" className="ba-label text-ba-navy-800 underline hover:text-ba-navy-700">
+                  <Link href={`/admin/membership-cards#card-${row.id}`} className="ba-label text-ba-navy-800 underline hover:text-ba-navy-700">
                     Open in Membership Cards
                   </Link>
                 </Card>
