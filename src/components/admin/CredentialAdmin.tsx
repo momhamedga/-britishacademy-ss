@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import {
   changeCredentialCode,
@@ -134,6 +134,30 @@ function changeCodeErrorMessage(error: string | undefined) {
     default:
       return "The credential code could not be changed. Please try again.";
   }
+}
+
+function FormFeedback({
+  feedback,
+  feedbackRef,
+}: {
+  feedback: { kind: "error" | "success"; message: string } | null;
+  feedbackRef: RefObject<HTMLDivElement | null>;
+}) {
+  if (!feedback) return null;
+  const isError = feedback.kind === "error";
+  return (
+    <div
+      ref={feedbackRef}
+      role={isError ? "alert" : "status"}
+      className={
+        isError
+          ? "rounded-ba-sm border border-ba-danger/40 bg-ba-danger/10 px-3 py-2 ba-body text-ba-danger"
+          : "rounded-ba-sm border border-ba-success/40 bg-ba-success/10 px-3 py-2 ba-body text-ba-success"
+      }
+    >
+      {feedback.message}
+    </div>
+  );
 }
 
 function StudentPicker({
@@ -507,13 +531,21 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
   const [certificateFile, setCertificateFile] = useState<File | null>(null);
   const [codeMode, setCodeMode] = useState<"generate" | "custom">("generate");
   const [customCode, setCustomCode] = useState("");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
+  const feedbackRef = useRef<HTMLDivElement | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (feedback) {
+      feedbackRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [feedback]);
 
   const issue = () => startTransition(async () => {
     if (linkType === "none" && !window.confirm("Issue this certificate without linking it to a course?")) {
       return;
     }
+    setFeedback(null);
     const courseLink = linkType === "course"
       ? { linkType: "course" as const, courseId }
       : linkType === "name"
@@ -534,8 +566,12 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
       codeMode,
       customCode: codeMode === "custom" ? customCode : undefined,
     });
-    if (response.success) setCertificateFile(null);
-    setMessage(response.success ? `Issued ${response.certificateCode ?? ""}` : issueErrorMessage(response.error));
+    if (response.success) {
+      setCertificateFile(null);
+      setFeedback({ kind: "success", message: `Issued ${response.certificateCode ?? ""}`.trim() });
+    } else {
+      setFeedback({ kind: "error", message: issueErrorMessage(response.error) });
+    }
   });
 
   return (
@@ -674,7 +710,8 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
               </FormField>
             </div>
           )}
-          <div className="min-w-0 md:col-span-2">
+          <div className="min-w-0 md:col-span-2 grid gap-3">
+            <FormFeedback feedback={feedback} feedbackRef={feedbackRef} />
             <Button
               fullWidth
               variant="primary"
@@ -695,7 +732,6 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
             </Button>
           </div>
         </div>
-        {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>
       <div className="mt-4 space-y-2">
         {certificates.map((certificate) => (
@@ -716,10 +752,18 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [codeMode, setCodeMode] = useState<"generate" | "custom">("generate");
   const [customCode, setCustomCode] = useState("");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
+  const feedbackRef = useRef<HTMLDivElement | null>(null);
   const [pending, startTransition] = useTransition();
 
+  useEffect(() => {
+    if (feedback) {
+      feedbackRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [feedback]);
+
   const issue = () => startTransition(async () => {
+    setFeedback(null);
     const response = await issueMembershipCard({
       holderType,
       studentId: holderType === "existing-student" ? studentId : undefined,
@@ -731,8 +775,12 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
       codeMode,
       customCode: codeMode === "custom" ? customCode : undefined,
     });
-    if (response.success) setPhotoFile(null);
-    setMessage(response.success ? `Issued ${response.cardCode ?? ""}` : issueErrorMessage(response.error));
+    if (response.success) {
+      setPhotoFile(null);
+      setFeedback({ kind: "success", message: `Issued ${response.cardCode ?? ""}`.trim() });
+    } else {
+      setFeedback({ kind: "error", message: issueErrorMessage(response.error) });
+    }
   });
 
   return (
@@ -813,11 +861,11 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
               </FormField>
             </div>
           )}
-          <div className="min-w-0 md:col-span-2">
+          <div className="min-w-0 md:col-span-2 grid gap-3">
+            <FormFeedback feedback={feedback} feedbackRef={feedbackRef} />
             <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue card</Button>
           </div>
         </div>
-        {message && <p className="mt-3 text-sm">{message}</p>}
       </Card>
       <div className="mt-4 space-y-2">
         {cards.map((card) => (
