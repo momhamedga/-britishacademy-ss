@@ -34,6 +34,23 @@ interface CardOption {
   revoked_at: string | null;
 }
 
+function revokeErrorMessage(error: string | undefined) {
+  switch (error) {
+    case "INVALID_INPUT":
+      return "The credential ID is invalid. Refresh the page and try again.";
+    case "UNAUTHORIZED":
+      return "You are not authorized to revoke this credential.";
+    case "NOT_FOUND":
+      return "The credential was not found. Refresh the page and try again.";
+    case "CERTIFICATE_REVOKE_FAILED":
+      return "The certificate could not be revoked. Please try again.";
+    case "MEMBERSHIP_CARD_REVOKE_FAILED":
+      return "The membership card could not be revoked. Please try again.";
+    default:
+      return "The credential could not be revoked. Please try again.";
+  }
+}
+
 function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
@@ -48,7 +65,7 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
       if (result.success) {
         router.refresh();
       } else {
-        setError(result.error ?? "CERTIFICATE_REVOKE_FAILED");
+        setError(revokeErrorMessage(result.error));
       }
     } catch (err) {
       console.error("CERTIFICATE_REVOKE_FAILED", err);
@@ -87,7 +104,7 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       if (result.success) {
         router.refresh();
       } else {
-        setError(result.error ?? "MEMBERSHIP_CARD_REVOKE_FAILED");
+        setError(revokeErrorMessage(result.error));
       }
     } catch (err) {
       console.error("MEMBERSHIP_CARD_REVOKE_FAILED", err);

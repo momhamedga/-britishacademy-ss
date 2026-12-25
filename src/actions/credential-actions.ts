@@ -16,8 +16,8 @@ const IssueCertificateSchema = z.object({
   certificateUrl: z.string().trim().url().nullable().optional(),
 });
 
-const CertificateIdSchema = z.object({ certificateId: z.string().uuid(), reason: z.string().trim().max(500).optional() });
-const CardIdSchema = z.object({ cardId: z.string().uuid(), reason: z.string().trim().max(500).optional() });
+const CertificateIdSchema = z.object({ certificateId: z.string().trim().min(1).max(64), reason: z.string().trim().max(500).optional() });
+const CardIdSchema = z.object({ cardId: z.string().trim().min(1).max(64), reason: z.string().trim().max(500).optional() });
 const StudentSearchSchema = z.object({ query: z.string().trim().min(1).max(100) });
 const IssueCardSchema = z.object({
   studentId: z.string().uuid(),
@@ -103,13 +103,15 @@ export async function revokeCertificate(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
-    await sql`
+    const rows = await sql`
       UPDATE public.certificates
       SET revoked_at = COALESCE(revoked_at, NOW()),
           revoked_reason = ${parsed.data.reason ?? null},
           updated_at = NOW()
-      WHERE id = ${parsed.data.certificateId}::uuid
+      WHERE id = ${parsed.data.certificateId}
+      RETURNING id::text AS id
     `;
+    if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
     revalidatePath("/admin/certificates");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/certificates");
@@ -156,13 +158,15 @@ export async function revokeMembershipCard(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
-    await sql`
+    const rows = await sql`
       UPDATE public.membership_cards
       SET revoked_at = COALESCE(revoked_at, NOW()),
           revoked_reason = ${parsed.data.reason ?? null},
           updated_at = NOW()
-      WHERE id = ${parsed.data.cardId}::uuid
+      WHERE id = ${parsed.data.cardId}
+      RETURNING id::text AS id
     `;
+    if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
     revalidatePath("/admin/membership-cards");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/MembershipCard");

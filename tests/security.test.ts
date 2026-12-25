@@ -513,6 +513,30 @@ describe("Credentials: course links, revocation, and student ownership", () => {
     assert.match(source, /const result = await revokeMembershipCard\(\{ cardId: card\.id \}\);[\s\S]*?if \(result\.success\) \{\s*router\.refresh\(\)/);
   });
 
+  it("validates revoke IDs as bounded strings rather than UUIDs", () => {
+    const source = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    assert.match(source, /CertificateIdSchema = z\.object\(\{\s*certificateId: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(64\)/);
+    assert.match(source, /CardIdSchema = z\.object\(\{\s*cardId: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(64\)/);
+    assert.doesNotMatch(source, /(?:CertificateIdSchema|CardIdSchema)[\s\S]{0,120}z\.string\(\)\.uuid\(\)/);
+  });
+
+  it("reports zero-row revocations as NOT_FOUND before revalidating", () => {
+    const source = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    for (const actionName of ["revokeCertificate", "revokeMembershipCard"]) {
+      const action = source.slice(source.indexOf(`export async function ${actionName}`));
+      assert.match(action, /const rows = await sql`[\s\S]*?RETURNING id::text AS id[\s\S]*?`;/);
+      assert.match(action, /if \(rows\.length === 0\) return \{ success: false, error: "NOT_FOUND" \};[\s\S]*?revalidatePath/);
+    }
+  });
+
+  it("shows plain revoke failure sentences instead of action error codes", () => {
+    const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    assert.match(source, /function revokeErrorMessage\(error: string \| undefined\)[\s\S]*case "INVALID_INPUT":[\s\S]*case "UNAUTHORIZED":[\s\S]*case "NOT_FOUND":/);
+    assert.match(source, /setError\(revokeErrorMessage\(result\.error\)\)/);
+    assert.doesNotMatch(source, /setError\(result\.error \?\? "CERTIFICATE_REVOKE_FAILED"\)/);
+    assert.doesNotMatch(source, /setError\(result\.error \?\? "MEMBERSHIP_CARD_REVOKE_FAILED"\)/);
+  });
+
   it("allows an empty verification submit to show an input message", () => {
     const source = readFileSync(resolve("src/components/certifications/CertificateVerification.tsx"), "utf8");
     assert.ok(source.includes("if (!code.trim())"));
