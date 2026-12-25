@@ -33,6 +33,7 @@ import {
 } from "../src/lib/file-drop-control.ts";
 import { createVerifiedCredential, executeCredentialVerification } from "../src/lib/credential-verification.ts";
 import {
+  classifyCredentialDbError,
   executeCredentialCodeChange,
   insertForCredentialHolder,
   insertWithOptionalUpload,
@@ -1574,5 +1575,28 @@ describe("Phase 3: Production admin login, health, error boundaries, and hero im
       { env, encoding: "utf8" }
     ).trim();
     assert.match(useCheck, /DATABASE_URL/);
+  });
+
+  it("distinguishes credential upload failures from missing-migration and database errors", async () => {
+    let persisted = false;
+    let removed = false;
+    const dummyFile = new File(["test"], "cert.pdf", { type: "application/pdf" });
+    const uploadResult = await insertWithOptionalUpload(dummyFile, {
+      upload: async () => { throw new Error("Blob store unavailable"); },
+      persist: async () => { persisted = true; return { success: true as const }; },
+      remove: async () => { removed = true; },
+    });
+    assert.deepEqual(uploadResult, { success: false, error: "UPLOAD_FAILED" });
+    assert.equal(persisted, false);
+    assert.equal(removed, false);
+
+    assert.equal(classifyCredentialDbError({ code: "42703" }, "CERTIFICATE_ISSUE_FAILED"), "DATABASE_MIGRATION_MISSING");
+    assert.equal(classifyCredentialDbError({ code: "42P01" }, "MEMBERSHIP_CARD_ISSUE_FAILED"), "DATABASE_MIGRATION_MISSING");
+    assert.equal(classifyCredentialDbError({ code: "23505" }, "CERTIFICATE_ISSUE_FAILED"), "CODE_ALREADY_IN_USE");
+    assert.equal(classifyCredentialDbError({ code: "23514" }, "CERTIFICATE_ISSUE_FAILED"), "INVALID_INPUT");
+    assert.equal(classifyCredentialDbError(new Error("boom"), "CERTIFICATE_ISSUE_FAILED"), "CERTIFICATE_ISSUE_FAILED");
+    assert.equal(classifyCredentialDbError(new Error("boom"), "MEMBERSHIP_CARD_ISSUE_FAILED"), "MEMBERSHIP_CARD_ISSUE_FAILED");
+
+    assert.ok(existsSync(resolve("scripts/migrate.mjs")));
   });
 });

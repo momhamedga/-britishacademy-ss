@@ -109,6 +109,25 @@ export async function executeCredentialCodeChange(
   return { success: true as const, kind, code };
 }
 
+export function classifyCredentialDbError(
+  error: unknown,
+  fallback: string
+): string {
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? String((error as { code?: unknown }).code ?? "")
+    : "";
+  if (code === "42703" || code === "42P01") {
+    return "DATABASE_MIGRATION_MISSING";
+  }
+  if (code === "23505") {
+    return "CODE_ALREADY_IN_USE";
+  }
+  if (code === "23514") {
+    return "INVALID_INPUT";
+  }
+  return fallback;
+}
+
 export async function insertWithOptionalUpload<R extends { success: boolean }>(
   file: File | null | undefined,
   dependencies: {
@@ -116,8 +135,16 @@ export async function insertWithOptionalUpload<R extends { success: boolean }>(
     persist: (photoUrl: string | null) => Promise<R>;
     remove: (photoUrl: string) => Promise<void>;
   }
-): Promise<R> {
-  const assetUrl = file ? await dependencies.upload(file) : null;
+): Promise<R | { success: false; error: "UPLOAD_FAILED" }> {
+  let assetUrl: string | null = null;
+  if (file) {
+    try {
+      assetUrl = await dependencies.upload(file);
+    } catch (error) {
+      console.error("CREDENTIAL_UPLOAD_FAILED", error);
+      return { success: false, error: "UPLOAD_FAILED" };
+    }
+  }
   let persisted = false;
   try {
     const result = await dependencies.persist(assetUrl);

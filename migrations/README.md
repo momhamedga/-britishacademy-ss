@@ -2,6 +2,12 @@
 
 Run migrations in numeric order against the existing production schema, before deploying application code that depends on them:
 
+```sh
+npm run db:migrate
+```
+
+`scripts/migrate.mjs` applies every `migrations/*.sql` file in numeric order using `@neondatabase/serverless` and records applied files in `public.schema_migrations` so re-running is safe and idempotent.
+
 1. Run `001_add_certificate_card_revocation.sql`.
 2. Run `002_standalone_credential_holders.sql`.
 3. Run `003_credential_code_audit_and_hours.sql`.

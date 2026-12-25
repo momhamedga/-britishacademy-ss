@@ -17,6 +17,7 @@ import {
 } from "@/lib/credential-schemas";
 import { executeCredentialVerification, type CredentialVerificationRecord } from "@/lib/credential-verification";
 import {
+  classifyCredentialDbError,
   executeCredentialCodeChange,
   insertForCredentialHolder,
   insertWithOptionalUpload,
@@ -179,7 +180,9 @@ export async function issueCertificate(input: unknown) {
         success: false,
         error: issued.error === "CODE_GENERATION_FAILED"
           ? "CERTIFICATE_CODE_GENERATION_FAILED"
-          : issued.error,
+          : issued.error === "UPLOAD_FAILED"
+            ? "CERTIFICATE_UPLOAD_FAILED"
+            : issued.error,
       };
     }
 
@@ -189,7 +192,7 @@ export async function issueCertificate(input: unknown) {
     return { success: true, certificateId: issued.record.id, certificateCode: issued.record.certificate_code };
   } catch (error) {
     console.error("CERTIFICATE_ISSUE_FAILED", error);
-    return { success: false, error: "CERTIFICATE_ISSUE_FAILED" };
+    return { success: false, error: classifyCredentialDbError(error, "CERTIFICATE_ISSUE_FAILED") };
   }
 }
 

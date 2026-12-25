@@ -106,6 +106,13 @@ function issueErrorMessage(error: string | undefined) {
       return "The selected student has not completed that course.";
     case "COURSE_NOT_FOUND":
       return "The selected course could not be found.";
+    case "CERTIFICATE_UPLOAD_FAILED":
+      return "The certificate file could not be uploaded to storage. Please try again.";
+    case "CARD_PHOTO_UPLOAD_FAILED":
+    case "UPLOAD_FAILED":
+      return "The file could not be uploaded to storage. Please try again.";
+    case "DATABASE_MIGRATION_MISSING":
+      return "The database is missing required credential migrations. Run npm run db:migrate and try again.";
     case "CERTIFICATE_CODE_GENERATION_FAILED":
     case "CARD_CODE_GENERATION_FAILED":
       return "A unique code could not be generated. Please try again.";
