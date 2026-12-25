@@ -56,7 +56,7 @@ export type CredentialStudentSearchExecutor = (
   signal: AbortSignal
 ) => Promise<CredentialStudentMatch[]>;
 
-export const CREDENTIAL_STUDENT_SEARCH_TIMEOUT_MS = 5_000;
+export const CREDENTIAL_STUDENT_SEARCH_TIMEOUT_MS = 15_000;
 
 const browserSearchScheduler: CredentialStudentSearchScheduler = {
   setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),

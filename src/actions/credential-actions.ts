@@ -30,7 +30,7 @@ import {
 const CertificateIdSchema = z.object({ certificateId: z.string().trim().min(1).max(64), reason: z.string().trim().max(500).optional() });
 const CardIdSchema = z.object({ cardId: z.string().trim().min(1).max(64), reason: z.string().trim().max(500).optional() });
 const StudentSearchSchema = z.object({ query: z.string().trim().min(2).max(64) });
-const MAX_CONCURRENT_STUDENT_SEARCHES = 4;
+const MAX_CONCURRENT_STUDENT_SEARCHES = 10;
 let activeStudentSearches = 0;
 const VerifyCodeSchema = z.object({ code: z.string().trim().min(1).max(128) });
 

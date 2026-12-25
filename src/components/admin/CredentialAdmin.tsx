@@ -443,6 +443,41 @@ function formatCredentialActionError(error: string | undefined, fallback: string
   return issueErrorMessage(error) || fallback;
 }
 
+const EDIT_FIELD_LABELS: Record<string, string> = {
+  holderName: "Holder name",
+  courseName: "Course name",
+  holderInstitution: "Institution",
+  trainerName: "Trainer name",
+  hours: "Hours",
+  result: "Result",
+  location: "Location",
+  signatureName: "Signature name",
+  certificateFile: "Certificate file",
+  memberSince: "Member since",
+  validityEnd: "Expiry date",
+  photoFile: "Member photo",
+};
+
+function formatEditFieldLabel(key: string): string {
+  if (EDIT_FIELD_LABELS[key]) return EDIT_FIELD_LABELS[key];
+  const spaced = key.replace(/([A-Z])/g, " $1").trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
+}
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatTimestampUtc(value: string | null | undefined): string {
+  if (!value) return "Date not recorded";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "Date not recorded";
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = MONTH_SHORT[d.getUTCMonth()];
+  const year = d.getUTCFullYear();
+  const hours = String(d.getUTCHours()).padStart(2, "0");
+  const mins = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${day} ${month} ${year}, ${hours}:${mins} UTC`;
+}
+
 function EditHistoryList({ entries }: { entries: CredentialEditEntry[] | null }) {
   if (!entries || entries.length === 0) return null;
   return (
@@ -450,9 +485,9 @@ function EditHistoryList({ entries }: { entries: CredentialEditEntry[] | null })
       <p className="ba-label text-ba-text-muted">Edit history</p>
       {entries.map((entry, idx) => (
         <p key={`${entry.changedAt}-${idx}`} className="text-xs text-ba-text-muted">
-          Edited by {entry.changedByRole} role ·{" "}
-          {entry.changedAt ? new Date(entry.changedAt).toLocaleString() : "Date not recorded"} ·{" "}
-          {Object.keys(entry.changes).join(", ")}
+          Edited by {entry.changedByRole === "admin" ? "Administrator" : entry.changedByRole} ·{" "}
+          {formatTimestampUtc(entry.changedAt)} ·{" "}
+          {Object.keys(entry.changes).map(formatEditFieldLabel).join(", ")}
         </p>
       ))}
     </div>
@@ -528,6 +563,7 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     }
     setIsSavingEdit(true);
     setEditError("");
+    setRowStatus({ kind: "pending", message: "Saving changes — please wait…" });
     try {
       const result = await updateCertificate({
         certificateId: certificate.id,
@@ -547,11 +583,15 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
         setRowStatus({ kind: "success", message: "Certificate changes saved." });
         router.refresh();
       } else {
-        setEditError(formatCredentialActionError(result.error, "The certificate could not be updated. Please try again."));
+        const msg = formatCredentialActionError(result.error, "The certificate could not be updated. Please try again.");
+        setEditError(msg);
+        setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
       console.error("CERTIFICATE_UPDATE_FAILED", err);
-      setEditError("The certificate could not be updated. Please try again.");
+      const msg = "The certificate could not be updated. Please try again.";
+      setEditError(msg);
+      setRowStatus({ kind: "error", message: msg });
     } finally {
       setIsSavingEdit(false);
     }
@@ -561,6 +601,10 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     if (isRevoking || certificate.revoked_at) return;
     setIsRevoking(true);
     setError("");
+    setRowStatus({
+      kind: "pending",
+      message: "Revoking certificate — updating record on the server, please wait…",
+    });
     try {
       const result = await revokeCertificate({
         certificateId: certificate.id,
@@ -569,13 +613,18 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
       if (result.success) {
         setConfirmOpen(false);
         setRevokeReason("");
+        setRowStatus({ kind: "success", message: "Certificate revoked. Refreshing list…" });
         router.refresh();
       } else {
+        const msg = revokeErrorMessage(result.error);
         setError(revokeErrorMessage(result.error));
+        setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
       console.error("CERTIFICATE_REVOKE_FAILED", err);
-      setError("The certificate could not be revoked. Please try again.");
+      const msg = "The certificate could not be revoked. Please try again.";
+      setError(msg);
+      setRowStatus({ kind: "error", message: msg });
     } finally {
       setIsRevoking(false);
     }
@@ -638,7 +687,7 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
         }] : [])).map((change, index) => (
           <p key={`${change.previousCode}-${change.changedAt ?? index}`} className="text-sm">
             Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role ·{" "}
-            {change.changedAt ? new Date(change.changedAt).toLocaleString() : "Date not recorded"}
+            {change.changedAt ? formatTimestampUtc(change.changedAt) : "Date not recorded"}
           </p>
         ))}
         <p className="text-sm">
@@ -709,7 +758,7 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
             {editError && <p role="alert" className="md:col-span-2 ba-body text-ba-danger">{editError}</p>}
             <div className="md:col-span-2 flex flex-wrap gap-2">
               <Button variant="primary" size="sm" loading={isSavingEdit} onClick={() => { void saveEdit(); }}>
-                Save changes
+                {isSavingEdit ? "Saving…" : "Save changes"}
               </Button>
               <Button variant="ghost" size="sm" disabled={isSavingEdit} onClick={() => { setIsEditing(false); setEditError(""); setEditFile(null); }}>
                 Cancel
@@ -873,6 +922,7 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   const saveEdit = async () => {
     setIsSavingEdit(true);
     setEditError("");
+    setRowStatus({ kind: "pending", message: "Saving changes — please wait…" });
     try {
       const result = await updateMembershipCard({
         cardId: card.id,
@@ -888,11 +938,15 @@ function MembershipCardRow({ card }: { card: CardOption }) {
         setRowStatus({ kind: "success", message: "Membership card changes saved." });
         router.refresh();
       } else {
-        setEditError(formatCredentialActionError(result.error, "The membership card could not be updated. Please try again."));
+        const msg = formatCredentialActionError(result.error, "The membership card could not be updated. Please try again.");
+        setEditError(msg);
+        setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
       console.error("MEMBERSHIP_CARD_UPDATE_FAILED", err);
-      setEditError("The membership card could not be updated. Please try again.");
+      const msg = "The membership card could not be updated. Please try again.";
+      setEditError(msg);
+      setRowStatus({ kind: "error", message: msg });
     } finally {
       setIsSavingEdit(false);
     }
@@ -902,6 +956,10 @@ function MembershipCardRow({ card }: { card: CardOption }) {
     if (isRevoking || card.revoked_at) return;
     setIsRevoking(true);
     setError("");
+    setRowStatus({
+      kind: "pending",
+      message: "Revoking membership card — updating record on the server, please wait…",
+    });
     try {
       const result = await revokeMembershipCard({
         cardId: card.id,
@@ -910,13 +968,18 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       if (result.success) {
         setConfirmOpen(false);
         setRevokeReason("");
+        setRowStatus({ kind: "success", message: "Membership card revoked. Refreshing list…" });
         router.refresh();
       } else {
+        const msg = revokeErrorMessage(result.error);
         setError(revokeErrorMessage(result.error));
+        setRowStatus({ kind: "error", message: msg });
       }
     } catch (err) {
       console.error("MEMBERSHIP_CARD_REVOKE_FAILED", err);
-      setError("The membership card could not be revoked. Please try again.");
+      const msg = "The membership card could not be revoked. Please try again.";
+      setError(msg);
+      setRowStatus({ kind: "error", message: msg });
     } finally {
       setIsRevoking(false);
     }
@@ -997,7 +1060,7 @@ function MembershipCardRow({ card }: { card: CardOption }) {
         }] : [])).map((change, index) => (
           <p key={`${change.previousCode}-${change.changedAt ?? index}`} className="text-sm">
             Code changed: {change.previousCode} to {change.newCode} · {change.changedByRole} role ·{" "}
-            {change.changedAt ? new Date(change.changedAt).toLocaleString() : "Date not recorded"}
+            {change.changedAt ? formatTimestampUtc(change.changedAt) : "Date not recorded"}
           </p>
         ))}
         {card.revoked_at ? (
@@ -1055,7 +1118,7 @@ function MembershipCardRow({ card }: { card: CardOption }) {
             {editError && <p role="alert" className="md:col-span-2 ba-body text-ba-danger">{editError}</p>}
             <div className="md:col-span-2 flex flex-wrap gap-2">
               <Button variant="primary" size="sm" loading={isSavingEdit} onClick={() => { void saveEdit(); }}>
-                Save changes
+                {isSavingEdit ? "Saving…" : "Save changes"}
               </Button>
               <Button variant="ghost" size="sm" disabled={isSavingEdit} onClick={() => { setIsEditing(false); setEditError(""); setEditPhotoFile(null); }}>
                 Cancel
