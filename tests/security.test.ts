@@ -15,9 +15,12 @@ import {
   MembershipCardIssueSchema,
 } from "../src/lib/credential-schemas.ts";
 import {
+  CredentialStudentSearchController,
   clearCredentialStudentSearch,
   isCertificateIssueDisabled,
   resolveCredentialStudentSearch,
+  type CredentialStudentSearchScheduler,
+  type CredentialStudentSearchState,
 } from "../src/lib/credential-student-search.ts";
 import StudentSearchResults from "../src/components/admin/StudentSearchResults.ts";
 import { createVerifiedCredential, executeCredentialVerification } from "../src/lib/credential-verification.ts";
@@ -545,55 +548,183 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
 });
 
 describe("Credentials: course links, revocation, and student ownership", () => {
+  class SearchClock implements CredentialStudentSearchScheduler {
+    private nextId = 0;
+    private now = 0;
+    private timers = new Map<number, { at: number; callback: () => void }>();
+
+    setTimeout(callback: () => void, delayMs: number): number {
+      const id = ++this.nextId;
+      this.timers.set(id, { at: this.now + delayMs, callback });
+      return id;
+    }
+
+    clearTimeout(id: number): void {
+      this.timers.delete(id);
+    }
+
+    advanceBy(milliseconds: number): void {
+      this.now += milliseconds;
+      while (true) {
+        const due = [...this.timers.entries()]
+          .filter(([, timer]) => timer.at <= this.now)
+          .sort((left, right) => left[1].at - right[1].at)[0];
+        if (!due) return;
+        this.timers.delete(due[0]);
+        due[1].callback();
+      }
+    }
+  }
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((resolvePromise) => {
+      resolve = resolvePromise;
+    });
+    return { promise, resolve };
+  }
+
+  const searchResultsProps = (
+    state: CredentialStudentSearchState,
+    onSelect = () => {},
+    onChangeSelection = () => {},
+    onClear = () => {}
+  ) => ({ ...state, onSelect, onChangeSelection, onClear });
+
   it("renders every student search match with name, student ID, and email", () => {
+    const students = [
+      { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" },
+      { id: "student-2", student_id: "BA-1002", name: "Jordan Example", email: "jordan@example.com" },
+    ];
     const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
-      students: [
-        { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" },
-        { id: "student-2", student_id: "BA-1002", name: "Jordan Example", email: "jordan@example.com" },
-      ],
-      selectedStudentId: "",
-      noMatchMessage: "",
-      onSelect: () => {},
+      ...searchResultsProps({ ...clearCredentialStudentSearch(), students }),
     }));
     assert.match(markup, /aria-label="Student search matches"/);
     for (const value of ["Avery Example", "BA-1001", "avery@example.com", "Jordan Example", "BA-1002", "jordan@example.com"]) {
       assert.ok(markup.includes(value), `Rendered matches must include ${value}`);
     }
     assert.equal((markup.match(/<li/g) ?? []).length, 2);
+    assert.equal((markup.match(/Use this student/g) ?? []).length, 2);
   });
 
-  it("renders the single search result as selected", () => {
+  it("auto-selects one result and renders its confirmed holder with Clear", () => {
     const match = { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" };
     const search = resolveCredentialStudentSearch("Avery", [match]);
     const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
-      ...search,
-      onSelect: () => {},
+      ...searchResultsProps(search),
     }));
     assert.equal(search.selectedStudentId, match.id);
+    assert.equal(search.selectedStudent, match);
+    assert.match(markup, /aria-label="Selected student"/);
+    assert.match(markup, /Avery Example/);
+    assert.match(markup, /BA-1001/);
+    assert.match(markup, /avery@example\.com/);
+    assert.match(markup, />Clear</);
     assert.match(markup, /aria-pressed="true"/);
   });
 
   it("renders the no-match message for an empty search result", () => {
     const search = resolveCredentialStudentSearch("nobody", []);
     const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
-      ...search,
-      onSelect: () => {},
+      ...searchResultsProps(search),
     }));
     assert.match(markup, /role="status"/);
-    assert.match(markup, /No student matches nobody/);
+    assert.match(markup, /No student matches &quot;nobody&quot;/);
   });
 
-  it("clears the prior selection on a second search and renders Issue disabled", () => {
-    const firstSearch = resolveCredentialStudentSearch("Avery", [
-      { id: "student-1", student_id: "BA-1001", name: "Avery Example", email: "avery@example.com" },
-    ]);
-    assert.equal(firstSearch.selectedStudentId, "student-1");
+  it("starts searching after typing with a 250ms debounce and ignores stale responses", async () => {
+    const clock = new SearchClock();
+    const calls: string[] = [];
+    const responses = new Map<string, ReturnType<typeof deferred<{
+      id: string;
+      student_id: string;
+      name: string;
+      email: string;
+    }[]>>>();
+    let state = clearCredentialStudentSearch();
+    const controller = new CredentialStudentSearchController(
+      (query) => {
+        calls.push(query);
+        const pending = deferred<typeof state.students>();
+        responses.set(query, pending);
+        return pending.promise;
+      },
+      (next) => { state = next; },
+      () => {},
+      clock
+    );
 
-    const secondSearch = clearCredentialStudentSearch();
+    controller.update("a");
+    clock.advanceBy(250);
+    assert.deepEqual(calls, [], "queries shorter than two characters must not search");
+
+    controller.update("  Al ");
+    clock.advanceBy(249);
+    assert.deepEqual(calls, []);
+    clock.advanceBy(1);
+    assert.deepEqual(calls, ["Al"], "typing starts a search without a button click");
+    assert.equal(state.isSearching, true);
+
+    controller.update("Alice");
+    clock.advanceBy(250);
+    assert.deepEqual(calls, ["Al", "Alice"]);
+    const latest = { id: "student-2", student_id: "BA-2", name: "Alice New", email: "alice@new.test" };
+    responses.get("Alice")?.resolve([latest]);
+    await Promise.resolve();
+    assert.equal(state.selectedStudentId, "student-2");
+
+    const stale = { id: "student-1", student_id: "BA-1", name: "Al Earlier", email: "al@old.test" };
+    responses.get("Al")?.resolve([stale]);
+    await Promise.resolve();
+    assert.deepEqual(state.students, [latest], "a late earlier response cannot replace newer matches");
+    assert.equal(state.selectedStudentId, "student-2");
+    controller.dispose();
+  });
+
+  it("selects a result, and Clear empties the holder and disables Issue", async () => {
+    const clock = new SearchClock();
+    let state = clearCredentialStudentSearch();
+    let selectedStudentId = "";
+    const controller = new CredentialStudentSearchController(
+      async () => [
+        { id: "student-1", student_id: "BA-1", name: "Avery One", email: "avery@one.test" },
+        { id: "student-2", student_id: "BA-2", name: "Avery Two", email: "avery@two.test" },
+      ],
+      (next) => { state = next; },
+      (studentId) => { selectedStudentId = studentId; },
+      clock
+    );
+
+    controller.update("Avery");
+    clock.advanceBy(250);
+    await Promise.resolve();
+    controller.select("student-2");
+    assert.equal(selectedStudentId, "student-2");
+    assert.equal(state.selectedStudent?.name, "Avery Two");
+    const selectedMarkup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state),
+    }));
+    assert.match(selectedMarkup, /aria-label="Selected student"/);
+    assert.match(selectedMarkup, /Avery Two/);
+    assert.match(selectedMarkup, />Clear</);
+
+    controller.update("Jordan");
+    assert.equal(selectedStudentId, "", "starting a second search clears the prior holder");
+    assert.deepEqual(state.students, []);
+    assert.equal(state.selectedStudent, null);
+
+    controller.clear();
+    assert.equal(selectedStudentId, "");
+    assert.deepEqual(state.students, []);
+    assert.equal(state.selectedStudent, null);
+    const clearedMarkup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state),
+    }));
+    assert.equal(clearedMarkup, "");
     const issueDisabled = isCertificateIssueDisabled({
       pending: false,
       holderType: "existing-student",
-      studentId: secondSearch.selectedStudentId,
+      studentId: selectedStudentId,
       holderName: "",
       linkType: "course",
       courseId: "course-1",
@@ -601,11 +732,54 @@ describe("Credentials: course links, revocation, and student ownership", () => {
       codeMode: "generate",
       customCode: "",
     });
-    const issueMarkup = renderToStaticMarkup(
-      createElement("button", { disabled: issueDisabled }, "Issue certificate")
+    assert.equal(issueDisabled, true);
+    controller.dispose();
+  });
+
+  it("moves through result matches and selects the highlighted student", async () => {
+    const clock = new SearchClock();
+    let state = clearCredentialStudentSearch();
+    let selectedStudentId = "";
+    const controller = new CredentialStudentSearchController(
+      async () => [
+        { id: "student-1", student_id: "BA-1", name: "Avery One", email: "avery@one.test" },
+        { id: "student-2", student_id: "BA-2", name: "Avery Two", email: "avery@two.test" },
+      ],
+      (next) => { state = next; },
+      (studentId) => { selectedStudentId = studentId; },
+      clock
     );
-    assert.equal(secondSearch.selectedStudentId, "");
-    assert.match(issueMarkup, /<button disabled="">Issue certificate<\/button>/);
+
+    controller.update("Avery");
+    clock.advanceBy(250);
+    await Promise.resolve();
+    controller.moveHighlight(1);
+    controller.moveHighlight(1);
+    assert.equal(state.highlightedIndex, 1);
+    controller.selectHighlighted();
+    assert.equal(selectedStudentId, "student-2");
+    assert.equal(state.selectedStudent?.name, "Avery Two");
+    controller.dispose();
+  });
+
+  it("shows Searching while the live request is in flight", () => {
+    const clock = new SearchClock();
+    let state = clearCredentialStudentSearch();
+    const pending = deferred<typeof state.students>();
+    const controller = new CredentialStudentSearchController(
+      () => pending.promise,
+      (next) => { state = next; },
+      () => {},
+      clock
+    );
+    controller.update("Avery");
+    clock.advanceBy(250);
+    const markup = renderToStaticMarkup(createElement(StudentSearchResults, {
+      ...searchResultsProps(state),
+    }));
+    assert.equal(state.isSearching, true);
+    assert.match(markup, /Searching…/);
+    controller.dispose();
   });
 
   it("keeps credential revoke state per row and refreshes after successful actions", () => {

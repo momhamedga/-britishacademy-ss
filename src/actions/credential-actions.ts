@@ -428,7 +428,7 @@ export async function searchStudentsForCredentials(input: unknown) {
     const rows = await sql`
       SELECT id::text AS id, student_id, name, email
       FROM public.students
-      WHERE student_id = ${query}
+      WHERE student_id ILIKE ${`%${query}%`}
          OR name ILIKE ${`%${query}%`}
          OR email ILIKE ${`%${query}%`}
       ORDER BY name ASC

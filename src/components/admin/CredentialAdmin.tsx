@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   changeCredentialCode,
@@ -21,9 +21,9 @@ import FormField from "./ui/FormField";
 import FileDrop from "./ui/FileDrop";
 import StudentSearchResults from "./StudentSearchResults";
 import {
+  CredentialStudentSearchController,
   clearCredentialStudentSearch,
   isCertificateIssueDisabled,
-  resolveCredentialStudentSearch,
   type CredentialStudentMatch,
 } from "@/lib/credential-student-search";
 
@@ -124,86 +124,74 @@ function changeCodeErrorMessage(error: string | undefined) {
 }
 
 function StudentPicker({
-  selectedStudentId,
   onSelect,
   inputId,
   disabled = false,
 }: {
-  selectedStudentId: string;
   onSelect: (studentId: string) => void;
   inputId: string;
   disabled?: boolean;
 }) {
   const [query, setQuery] = useState("");
-  const [students, setStudents] = useState<StudentOption[]>([]);
-  const [noMatchMessage, setNoMatchMessage] = useState("");
-  const [searchError, setSearchError] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [searchState, setSearchState] = useState(clearCredentialStudentSearch);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [controller] = useState(
+    () =>
+      new CredentialStudentSearchController(
+        async (searchQuery) => {
+          const response = await searchStudentsForCredentials({ query: searchQuery });
+          if (!response.success) throw new Error("Student search failed");
+          return response.data as StudentOption[];
+        },
+        setSearchState,
+        onSelect
+      )
+  );
 
-  const search = () => {
-    const normalizedQuery = query.trim();
-    const clearedSearch = clearCredentialStudentSearch();
-    onSelect(clearedSearch.selectedStudentId);
-    setStudents(clearedSearch.students);
-    setNoMatchMessage(clearedSearch.noMatchMessage);
-    setSearchError("");
-    if (!normalizedQuery) return;
+  useEffect(() => () => controller.dispose(), [controller]);
 
-    startTransition(async () => {
-      try {
-        const response = await searchStudentsForCredentials({ query: normalizedQuery });
-        if (!response.success) {
-          setSearchError("Students could not be searched. Please try again.");
-          return;
-        }
-        const nextSearch = resolveCredentialStudentSearch(
-          normalizedQuery,
-          response.data as StudentOption[]
-        );
-        setStudents(nextSearch.students);
-        setNoMatchMessage(nextSearch.noMatchMessage);
-        onSelect(nextSearch.selectedStudentId);
-      } catch {
-        setSearchError("Students could not be searched. Please try again.");
-      }
-    });
+  const clearSearch = () => {
+    setQuery("");
+    controller.clear();
   };
 
   return (
     <div className="grid min-w-0 gap-2">
-      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="min-w-0">
         <Input
+          ref={inputRef}
           id={inputId}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            const clearedSearch = clearCredentialStudentSearch();
-            setStudents(clearedSearch.students);
-            setNoMatchMessage(clearedSearch.noMatchMessage);
-            setSearchError("");
-            onSelect(clearedSearch.selectedStudentId);
+            controller.update(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              controller.moveHighlight(event.key === "ArrowDown" ? 1 : -1);
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              controller.selectHighlighted();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              clearSearch();
+            }
           }}
           placeholder="Search student"
-          disabled={disabled || pending}
+          autoComplete="off"
+          disabled={disabled}
         />
-        <Button
-          className="w-full sm:w-auto"
-          onClick={search}
-          disabled={disabled || pending || !query.trim()}
-          loading={pending}
-        >
-          Search students
-        </Button>
       </div>
-      {searchError && <p role="alert" className="text-sm">{searchError}</p>}
-      {!pending && !searchError && (
-        <StudentSearchResults
-          students={students}
-          selectedStudentId={selectedStudentId}
-          noMatchMessage={noMatchMessage}
-          onSelect={onSelect}
-        />
-      )}
+      <StudentSearchResults
+        {...searchState}
+        onSelect={(studentId) => controller.select(studentId)}
+        onChangeSelection={() => {
+          controller.clearSelection();
+          inputRef.current?.focus();
+        }}
+        onClear={clearSearch}
+      />
     </div>
   );
 }
@@ -561,7 +549,6 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
               >
                 <StudentPicker
                   inputId="certificate-student-search"
-                  selectedStudentId={studentId}
                   onSelect={setStudentId}
                   disabled={pending}
                 />
@@ -756,7 +743,6 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
               <FormField id="card-student-search" label="Student search" hint="Search by name, student ID, or email.">
                 <StudentPicker
                   inputId="card-student-search"
-                  selectedStudentId={studentId}
                   onSelect={setStudentId}
                   disabled={pending}
                 />
