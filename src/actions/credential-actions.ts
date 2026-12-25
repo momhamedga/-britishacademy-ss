@@ -27,7 +27,9 @@ import {
 
 const CertificateIdSchema = z.object({ certificateId: z.string().trim().min(1).max(64), reason: z.string().trim().max(500).optional() });
 const CardIdSchema = z.object({ cardId: z.string().trim().min(1).max(64), reason: z.string().trim().max(500).optional() });
-const StudentSearchSchema = z.object({ query: z.string().trim().min(1).max(100) });
+const StudentSearchSchema = z.object({ query: z.string().trim().min(2).max(64) });
+const MAX_CONCURRENT_STUDENT_SEARCHES = 4;
+let activeStudentSearches = 0;
 const VerifyCodeSchema = z.object({ code: z.string().trim().min(1).max(128) });
 
 function generateCode(prefix: "BA-CERT" | "BA-CARD"): string {
@@ -427,21 +429,28 @@ export async function searchStudentsForCredentials(input: unknown) {
   if (!(await isAdminAuthorized())) return { success: false, data: [] };
   const parsed = StudentSearchSchema.safeParse(input);
   if (!parsed.success) return { success: false, data: [] };
+  if (activeStudentSearches >= MAX_CONCURRENT_STUDENT_SEARCHES) {
+    return { success: false, data: [] };
+  }
 
+  activeStudentSearches += 1;
   try {
-    const query = parsed.data.query;
+    const pattern = `%${parsed.data.query.toLowerCase()}%`;
     const rows = await sql`
       SELECT id::text AS id, student_id, name, email
       FROM public.students
-      WHERE student_id ILIKE ${`%${query}%`}
-         OR name ILIKE ${`%${query}%`}
-         OR email ILIKE ${`%${query}%`}
-      ORDER BY name ASC
+      WHERE lower(student_id) LIKE ${pattern}
+         OR lower(name) LIKE ${pattern}
+         OR lower(email) LIKE ${pattern}
+      ORDER BY lower(name) ASC
       LIMIT 20
     `;
     return { success: true, data: rows };
-  } catch {
+  } catch (error) {
+    console.error("STUDENT_SEARCH_FAILED", error);
     return { success: false, data: [] };
+  } finally {
+    activeStudentSearches -= 1;
   }
 }
 

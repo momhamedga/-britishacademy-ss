@@ -1607,4 +1607,17 @@ describe("Phase 3: Production admin login, health, error boundaries, and hero im
     assert.ok(src.includes('"CERTIFICATE_UPLOAD_FAILED"'));
     assert.ok(src.includes('classifyCredentialDbError(error, "CERTIFICATE_ISSUE_FAILED")'));
   });
+
+  it("ships pg_trgm indexes and caps concurrent student searches", () => {
+    const mig = readFileSync(resolve("migrations/005_student_search_trgm_index.sql"), "utf8");
+    assert.match(mig, /pg_trgm/i);
+    assert.match(mig, /gin\s*\(\s*lower\(name\)\s+gin_trgm_ops\s*\)/i);
+    assert.match(mig, /gin\s*\(\s*lower\(email\)\s+gin_trgm_ops\s*\)/i);
+    assert.match(mig, /gin\s*\(\s*lower\(student_id\)\s+gin_trgm_ops\s*\)/i);
+
+    const actions = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    assert.ok(actions.includes("MAX_CONCURRENT_STUDENT_SEARCHES"));
+    assert.ok(actions.includes("lower(name) LIKE"));
+    assert.ok(actions.includes("max(64)"));
+  });
 });

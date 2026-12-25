@@ -12,6 +12,7 @@ npm run db:migrate
 2. Run `002_standalone_credential_holders.sql`.
 3. Run `003_credential_code_audit_and_hours.sql`.
 4. Run `004_credential_code_history.sql`.
+5. Run `005_student_search_trgm_index.sql`.
 
 `002_standalone_credential_holders.sql` assumes the existing production schema and the tables and columns added by migration 001. It also backfills a shared code registry and adds triggers to prevent certificate and membership codes from colliding. `003_credential_code_audit_and_hours.sql` adds code-change audit fields and a database hours check. `004_credential_code_history.sql` backfills the existing latest code-change record and retains up to ten subsequent changes, recording the admin role because the session has no per-person identity. All four migrations must be applied before deploying the corresponding application code.
 
