@@ -138,6 +138,106 @@ function changeCodeErrorMessage(error: string | undefined) {
   }
 }
 
+const ALLOWED_CERT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_CREDENTIAL_FILE_BYTES = 4 * 1024 * 1024;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function validateHours(value: string): string | null {
+  if (!value.trim()) return null;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return "Enter a number of hours greater than 0.";
+  }
+  if (numeric > 1000) {
+    return "Hours cannot exceed 1,000.";
+  }
+  return null;
+}
+
+function validateCertificateFields(fields: {
+  holderType: "existing-student" | "new-person";
+  studentId: string;
+  holderName: string;
+  holderInstitution: string;
+  linkType: "course" | "name" | "none";
+  courseId: string;
+  courseName: string;
+  trainerName: string;
+  hours: string;
+  result: string;
+  location: string;
+  signatureName: string;
+  certificateFile: File | null;
+  codeMode: "generate" | "custom";
+  customCode: string;
+}): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (fields.holderType === "existing-student" && !fields.studentId) {
+    errors.studentId = "Select a student.";
+  }
+  if (fields.holderType === "new-person") {
+    if (!fields.holderName.trim()) errors.holderName = "Enter the holder's name.";
+    else if (fields.holderName.trim().length > 200) errors.holderName = "Holder name cannot exceed 200 characters.";
+  }
+  if (fields.holderInstitution.length > 200) errors.holderInstitution = "Institution cannot exceed 200 characters.";
+  if (fields.linkType === "course" && !fields.courseId) errors.courseId = "Select a course.";
+  if (fields.linkType === "name") {
+    if (!fields.courseName.trim()) errors.courseName = "Enter a course or qualification name.";
+    else if (fields.courseName.trim().length > 200) errors.courseName = "Course name cannot exceed 200 characters.";
+  }
+  if (fields.trainerName.length > 200) errors.trainerName = "Trainer name cannot exceed 200 characters.";
+  const hoursError = validateHours(fields.hours);
+  if (hoursError) errors.hours = hoursError;
+  if (fields.result.length > 200) errors.result = "Result cannot exceed 200 characters.";
+  if (fields.location.length > 200) errors.location = "Location cannot exceed 200 characters.";
+  if (fields.signatureName.length > 200) errors.signatureName = "Signature name cannot exceed 200 characters.";
+  if (fields.certificateFile) {
+    if (fields.certificateFile.size === 0 || fields.certificateFile.size > MAX_CREDENTIAL_FILE_BYTES || !ALLOWED_CERT_TYPES.includes(fields.certificateFile.type)) {
+      errors.certificateFile = "Choose a PDF, JPG, PNG, or WebP file no larger than 4 MB.";
+    }
+  }
+  if (fields.codeMode === "custom") {
+    if (!fields.customCode.trim()) errors.customCode = "Enter a credential code.";
+    else if (fields.customCode.trim().length > 64) errors.customCode = "Code cannot exceed 64 characters.";
+  }
+  return errors;
+}
+
+function validateMembershipCardFields(fields: {
+  holderType: "existing-student" | "new-person";
+  studentId: string;
+  holderName: string;
+  holderInstitution: string;
+  memberSince: string;
+  validityEnd: string;
+  photoFile: File | null;
+  codeMode: "generate" | "custom";
+  customCode: string;
+}): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (fields.holderType === "existing-student" && !fields.studentId) {
+    errors.studentId = "Select a student.";
+  }
+  if (fields.holderType === "new-person") {
+    if (!fields.holderName.trim()) errors.holderName = "Enter the holder's name.";
+    else if (fields.holderName.trim().length > 200) errors.holderName = "Holder name cannot exceed 200 characters.";
+  }
+  if (fields.holderInstitution.length > 200) errors.holderInstitution = "Institution cannot exceed 200 characters.";
+  if (fields.memberSince && !ISO_DATE_RE.test(fields.memberSince)) errors.memberSince = "Enter a valid date (YYYY-MM-DD).";
+  if (fields.validityEnd && !ISO_DATE_RE.test(fields.validityEnd)) errors.validityEnd = "Enter a valid date (YYYY-MM-DD).";
+  if (fields.photoFile) {
+    if (fields.photoFile.size === 0 || fields.photoFile.size > MAX_CREDENTIAL_FILE_BYTES || !ALLOWED_PHOTO_TYPES.includes(fields.photoFile.type)) {
+      errors.photoFile = "Choose a JPG, PNG, or WebP photo no larger than 4 MB.";
+    }
+  }
+  if (fields.codeMode === "custom") {
+    if (!fields.customCode.trim()) errors.customCode = "Enter a membership number.";
+    else if (fields.customCode.trim().length > 64) errors.customCode = "Membership number cannot exceed 64 characters.";
+  }
+  return errors;
+}
+
 function FormFeedback({
   feedback,
   feedbackRef,
@@ -623,7 +723,32 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
   const [customCode, setCustomCode] = useState("");
   const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
   const feedbackRef = useRef<HTMLDivElement | null>(null);
+  const [submittedOnce, setSubmittedOnce] = useState(false);
   const [pending, startTransition] = useTransition();
+
+  const fieldErrors = validateCertificateFields({
+    holderType,
+    studentId,
+    holderName,
+    holderInstitution,
+    linkType,
+    courseId,
+    courseName,
+    trainerName,
+    hours,
+    result,
+    location,
+    signatureName,
+    certificateFile,
+    codeMode,
+    customCode,
+  });
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+  const visibleError = (key: string) => {
+    if (key === "hours" && hours !== "") return fieldErrors.hours ?? null;
+    if (key === "certificateFile" && certificateFile) return fieldErrors.certificateFile ?? null;
+    return submittedOnce ? fieldErrors[key] ?? null : null;
+  };
 
   useEffect(() => {
     if (feedback) {
@@ -631,7 +756,13 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
     }
   }, [feedback]);
 
-  const issue = () => startTransition(async () => {
+  const issue = () => {
+    setSubmittedOnce(true);
+    if (hasFieldErrors) {
+      setFeedback({ kind: "error", message: "Check the highlighted fields and try again." });
+      return;
+    }
+    startTransition(async () => {
     if (linkType === "none" && !window.confirm("Issue this certificate without linking it to a course?")) {
       return;
     }
@@ -658,11 +789,13 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
     });
     if (response.success) {
       setCertificateFile(null);
+      setSubmittedOnce(false);
       setFeedback({ kind: "success", message: `Issued ${response.certificateCode ?? ""}`.trim() });
     } else {
       setFeedback({ kind: "error", message: issueErrorMessage(response.error) });
     }
   });
+  };
 
   return (
     <div>
@@ -685,6 +818,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
               <FormField
                 id="certificate-student-search"
                 label="Student search"
+                error={visibleError("studentId")}
               >
                 <StudentPicker
                   inputId="certificate-student-search"
@@ -695,13 +829,13 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
             </div>
           ) : (
             <div className="min-w-0">
-              <FormField id="certificate-holder-name" label="Holder name">
+              <FormField id="certificate-holder-name" label="Holder name" error={visibleError("holderName")}>
                 <Input id="certificate-holder-name" value={holderName} onChange={(event) => setHolderName(event.target.value)} maxLength={200} />
               </FormField>
             </div>
           )}
           <div className={holderType === "existing-student" ? "min-w-0 md:col-span-2" : "min-w-0"}>
-            <FormField id="certificate-institution" label="Institution">
+            <FormField id="certificate-institution" label="Institution" error={visibleError("holderInstitution")}>
               <Input id="certificate-institution" value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} maxLength={200} />
             </FormField>
           </div>
@@ -721,7 +855,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           </div>
           {linkType === "course" && (
             <div className="min-w-0 md:col-span-2">
-              <FormField id="certificate-course" label="Course">
+              <FormField id="certificate-course" label="Course" error={visibleError("courseId")}>
                 <Select id="certificate-course" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
                   <option value="">Select a course</option>
                   {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
@@ -731,33 +865,33 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           )}
           {linkType === "name" && (
             <div className="min-w-0 md:col-span-2">
-              <FormField id="certificate-course-name" label="Course or qualification name">
+              <FormField id="certificate-course-name" label="Course or qualification name" error={visibleError("courseName")}>
                 <Input id="certificate-course-name" value={courseName} onChange={(event) => setCourseName(event.target.value)} maxLength={200} />
               </FormField>
             </div>
           )}
           <div className="min-w-0">
-            <FormField id="certificate-trainer" label="Trainer name">
+            <FormField id="certificate-trainer" label="Trainer name" error={visibleError("trainerName")}>
               <Input id="certificate-trainer" value={trainerName} onChange={(event) => setTrainerName(event.target.value)} maxLength={200} />
             </FormField>
           </div>
           <div className="min-w-0">
-            <FormField id="certificate-hours" label="Hours">
-              <Input id="certificate-hours" type="number" min="0.01" max="1000" step="0.01" value={hours} onChange={(event) => setHours(event.target.value)} />
+            <FormField id="certificate-hours" label="Hours" error={visibleError("hours")}>
+              <Input id="certificate-hours" type="number" min="0.01" max="1000" step="0.01" value={hours} onChange={(event) => setHours(event.target.value)} hasError={Boolean(visibleError("hours"))} />
             </FormField>
           </div>
           <div className="min-w-0">
-            <FormField id="certificate-result" label="Result">
+            <FormField id="certificate-result" label="Result" error={visibleError("result")}>
               <Input id="certificate-result" value={result} onChange={(event) => setResult(event.target.value)} maxLength={200} />
             </FormField>
           </div>
           <div className="min-w-0">
-            <FormField id="certificate-location" label="Location">
+            <FormField id="certificate-location" label="Location" error={visibleError("location")}>
               <Input id="certificate-location" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={200} />
             </FormField>
           </div>
           <div className="min-w-0">
-            <FormField id="certificate-signature" label="Signature name">
+            <FormField id="certificate-signature" label="Signature name" error={visibleError("signatureName")}>
               <Input id="certificate-signature" value={signatureName} onChange={(event) => setSignatureName(event.target.value)} maxLength={200} />
             </FormField>
           </div>
@@ -766,6 +900,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
               id="certificate-file-file"
               label="Certificate file"
               hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+              error={visibleError("certificateFile")}
             >
               <FileDrop
                 id="certificate-file"
@@ -795,7 +930,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           </div>
           {codeMode === "custom" && (
             <div className="min-w-0 md:col-span-2">
-              <FormField id="certificate-custom-code" label="Custom certificate code">
+              <FormField id="certificate-custom-code" label="Custom certificate code" error={visibleError("customCode")}>
                 <Input id="certificate-custom-code" value={customCode} onChange={(event) => setCustomCode(event.target.value)} maxLength={64} />
               </FormField>
             </div>
@@ -816,7 +951,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
                 courseName,
                 codeMode,
                 customCode,
-              })}
+              }) || Boolean(fieldErrors.hours) || Boolean(fieldErrors.certificateFile)}
             >
               Issue certificate
             </Button>
@@ -844,7 +979,25 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   const [customCode, setCustomCode] = useState("");
   const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
   const feedbackRef = useRef<HTMLDivElement | null>(null);
+  const [submittedOnce, setSubmittedOnce] = useState(false);
   const [pending, startTransition] = useTransition();
+
+  const fieldErrors = validateMembershipCardFields({
+    holderType,
+    studentId,
+    holderName,
+    holderInstitution,
+    memberSince,
+    validityEnd,
+    photoFile,
+    codeMode,
+    customCode,
+  });
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+  const visibleError = (key: string) => {
+    if (key === "photoFile" && photoFile) return fieldErrors.photoFile ?? null;
+    return submittedOnce ? fieldErrors[key] ?? null : null;
+  };
 
   useEffect(() => {
     if (feedback) {
@@ -852,7 +1005,13 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
     }
   }, [feedback]);
 
-  const issue = () => startTransition(async () => {
+  const issue = () => {
+    setSubmittedOnce(true);
+    if (hasFieldErrors) {
+      setFeedback({ kind: "error", message: "Check the highlighted fields and try again." });
+      return;
+    }
+    startTransition(async () => {
     setFeedback(null);
     const response = await issueMembershipCard({
       holderType,
@@ -867,11 +1026,13 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
     });
     if (response.success) {
       setPhotoFile(null);
+      setSubmittedOnce(false);
       setFeedback({ kind: "success", message: `Issued ${response.cardCode ?? ""}`.trim() });
     } else {
       setFeedback({ kind: "error", message: issueErrorMessage(response.error) });
     }
   });
+  };
 
   return (
     <div>
@@ -891,7 +1052,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           </div>
           {holderType === "existing-student" ? (
             <div className="min-w-0 md:col-span-2">
-              <FormField id="card-student-search" label="Student search">
+              <FormField id="card-student-search" label="Student search" error={visibleError("studentId")}>
                 <StudentPicker
                   inputId="card-student-search"
                   onSelect={setStudentId}
@@ -901,23 +1062,23 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
             </div>
           ) : (
             <div className="min-w-0">
-              <FormField id="card-holder-name" label="Holder name">
+              <FormField id="card-holder-name" label="Holder name" error={visibleError("holderName")}>
                 <Input id="card-holder-name" value={holderName} onChange={(event) => setHolderName(event.target.value)} maxLength={200} />
               </FormField>
             </div>
           )}
           <div className={holderType === "existing-student" ? "min-w-0 md:col-span-2" : "min-w-0"}>
-            <FormField id="card-institution" label="Institution">
+            <FormField id="card-institution" label="Institution" error={visibleError("holderInstitution")}>
               <Input id="card-institution" value={holderInstitution} onChange={(event) => setHolderInstitution(event.target.value)} maxLength={200} />
             </FormField>
           </div>
           <div className="min-w-0">
-            <FormField id="card-member-since" label="Member since">
+            <FormField id="card-member-since" label="Member since" error={visibleError("memberSince")}>
               <Input id="card-member-since" type="date" value={memberSince} onChange={(event) => setMemberSince(event.target.value)} />
             </FormField>
           </div>
           <div className="min-w-0">
-            <FormField id="card-expiry-date" label="Expiry date">
+            <FormField id="card-expiry-date" label="Expiry date" error={visibleError("validityEnd")}>
               <Input id="card-expiry-date" type="date" value={validityEnd} onChange={(event) => setValidityEnd(event.target.value)} />
             </FormField>
           </div>
@@ -926,6 +1087,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
               id="card-member-photo-file"
               label="Member photo"
               hint="Optional. JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+              error={visibleError("photoFile")}
             >
               <PhotoUploadControl
                 id="card-member-photo"
@@ -946,14 +1108,14 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           </div>
           {codeMode === "custom" && (
             <div className="min-w-0 md:col-span-2">
-              <FormField id="card-custom-code" label="Custom membership number">
+              <FormField id="card-custom-code" label="Custom membership number" error={visibleError("customCode")}>
                 <Input id="card-custom-code" value={customCode} onChange={(event) => setCustomCode(event.target.value)} maxLength={64} />
               </FormField>
             </div>
           )}
           <div className="min-w-0 md:col-span-2 grid gap-3">
             <FormFeedback feedback={feedback} feedbackRef={feedbackRef} />
-            <Button fullWidth variant="primary" onClick={issue} disabled={pending || (holderType === "existing-student" ? !studentId : !holderName.trim()) || (codeMode === "custom" && !customCode.trim())}>Issue card</Button>
+            <Button fullWidth variant="primary" onClick={issue} disabled={pending || hasFieldErrors}>Issue card</Button>
           </div>
         </div>
       </Card>
