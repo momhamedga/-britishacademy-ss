@@ -31,49 +31,58 @@ export default async function CertificatesAdminPage() {
     revoked_at: string | null;
     archived_at: string | null;
   }[] = [];
-  try {
-    courses = await sql`SELECT id::text AS id, title FROM public.courses ORDER BY title ASC` as unknown as typeof courses;
-  } catch {}
-  try {
-    certificates = await sql`
-      SELECT cert.id::text AS id,
-             cert.student_id::text AS student_id,
-             COALESCE(s.name, cert.holder_name, 'Unknown holder') AS student_name,
-             COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
-             cert.certificate_code, cert.certificate_url,
-             cert.revoked_at::text AS revoked_at,
-             cert.archived_at::text AS archived_at,
-             cert.holder_institution,
-             cert.trainer_name, cert.hours, cert.result, cert.location, cert.signature_name,
-             cert.previous_code, cert.code_changed_by, cert.code_changed_by_role,
-             cert.code_changed_at::text AS code_changed_at,
-             cert.code_change_history, cert.edit_history
-      FROM public.certificates cert
-      LEFT JOIN public.students s ON s.id = cert.student_id
-      LEFT JOIN public.courses c ON c.id = cert.course_id
-      ORDER BY cert.issued_at DESC
-    ` as unknown as typeof certificates;
-  } catch {
+  const loadCourses = async () => {
     try {
-      certificates = await sql`
-        SELECT cert.id::text AS id, cert.student_id::text AS student_id, s.name AS student_name,
+      return (await sql`SELECT id::text AS id, title FROM public.courses ORDER BY title ASC`) as unknown as typeof courses;
+    } catch {
+      return [];
+    }
+  };
+  const loadCertificates = async () => {
+    try {
+      return (await sql`
+        SELECT cert.id::text AS id,
+               cert.student_id::text AS student_id,
+               COALESCE(s.name, cert.holder_name, 'Unknown holder') AS student_name,
                COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
                cert.certificate_code, cert.certificate_url,
                cert.revoked_at::text AS revoked_at,
-               NULL::text AS archived_at,
-               NULL::text AS holder_institution, NULL::text AS trainer_name,
-               NULL::numeric AS hours, NULL::text AS result, NULL::text AS location,
-               NULL::text AS signature_name, NULL::text AS previous_code,
-               NULL::text AS code_changed_by, NULL::text AS code_changed_by_role,
-               NULL::text AS code_changed_at,
-               NULL::jsonb AS code_change_history,
-               NULL::jsonb AS edit_history
+               cert.archived_at::text AS archived_at,
+               cert.holder_institution,
+               cert.trainer_name, cert.hours, cert.result, cert.location, cert.signature_name,
+               cert.previous_code, cert.code_changed_by, cert.code_changed_by_role,
+               cert.code_changed_at::text AS code_changed_at,
+               cert.code_change_history, cert.edit_history
         FROM public.certificates cert
-        JOIN public.students s ON s.id = cert.student_id
+        LEFT JOIN public.students s ON s.id = cert.student_id
         LEFT JOIN public.courses c ON c.id = cert.course_id
         ORDER BY cert.issued_at DESC
-      ` as unknown as typeof certificates;
-    } catch {}
-  }
+      `) as unknown as typeof certificates;
+    } catch {
+      try {
+        return (await sql`
+          SELECT cert.id::text AS id, cert.student_id::text AS student_id, s.name AS student_name,
+                 COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
+                 cert.certificate_code, cert.certificate_url,
+                 cert.revoked_at::text AS revoked_at,
+                 NULL::text AS archived_at,
+                 NULL::text AS holder_institution, NULL::text AS trainer_name,
+                 NULL::numeric AS hours, NULL::text AS result, NULL::text AS location,
+                 NULL::text AS signature_name, NULL::text AS previous_code,
+                 NULL::text AS code_changed_by, NULL::text AS code_changed_by_role,
+                 NULL::text AS code_changed_at,
+                 NULL::jsonb AS code_change_history,
+                 NULL::jsonb AS edit_history
+          FROM public.certificates cert
+          JOIN public.students s ON s.id = cert.student_id
+          LEFT JOIN public.courses c ON c.id = cert.course_id
+          ORDER BY cert.issued_at DESC
+        `) as unknown as typeof certificates;
+      } catch {
+        return [];
+      }
+    }
+  };
+  [courses, certificates] = await Promise.all([loadCourses(), loadCertificates()]);
   return <AppShell current="certificates"><CertificatesAdmin courses={courses} certificates={certificates} /></AppShell>;
 }

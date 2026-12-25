@@ -319,7 +319,21 @@ export async function updateCertificate(input: unknown) {
     revalidatePath("/admin/certificates");
     revalidatePath("/dashboard/certificates");
     revalidatePath("/certifications");
-    return { success: true };
+    return {
+      success: true,
+      updated: {
+        student_name: isStandalone ? nextHolderName : undefined,
+        course_name: nextCourseName ?? "Unlinked",
+        holder_institution: nextInstitution,
+        trainer_name: nextTrainer,
+        hours: nextHours,
+        result: nextResult,
+        location: nextLocation,
+        signature_name: nextSignature,
+        certificate_url: nextCertificateUrl,
+        edit_history: nextHistory,
+      },
+    };
   } catch (error) {
     if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
     console.error("CERTIFICATE_UPDATE_FAILED", error);
@@ -426,7 +440,17 @@ export async function updateMembershipCard(input: unknown) {
     revalidatePath("/admin/membership-cards");
     revalidatePath("/dashboard/MembershipCard");
     revalidatePath("/certifications");
-    return { success: true };
+    return {
+      success: true,
+      updated: {
+        student_name: isStandalone ? nextHolderName : undefined,
+        holder_institution: nextInstitution,
+        member_since: nextMemberSince,
+        validity_end: nextValidityEnd,
+        photo_url: nextPhotoUrl,
+        edit_history: nextHistory,
+      },
+    };
   } catch (error) {
     if (uploadedUrl) await deleteBlobSafely(uploadedUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
     console.error("MEMBERSHIP_CARD_UPDATE_FAILED", error);
@@ -446,13 +470,13 @@ export async function revokeCertificate(input: unknown) {
           revoked_reason = ${parsed.data.reason ?? null},
           updated_at = NOW()
       WHERE id = ${parsed.data.certificateId}
-      RETURNING id::text AS id
+      RETURNING id::text AS id, revoked_at::text AS revoked_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
     revalidatePath("/admin/certificates");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/certificates");
-    return { success: true };
+    return { success: true, revokedAt: (rows[0]?.revoked_at as string | undefined) ?? new Date().toISOString() };
   } catch (error) {
     console.error("CERTIFICATE_REVOKE_FAILED", error);
     return { success: false, error: "CERTIFICATE_REVOKE_FAILED" };
@@ -647,13 +671,13 @@ export async function archiveCertificate(input: unknown) {
       SET archived_at = COALESCE(archived_at, NOW()),
           updated_at = NOW()
       WHERE id::text = ${parsed.data.certificateId}
-      RETURNING id::text AS id
+      RETURNING id::text AS id, archived_at::text AS archived_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
     revalidatePath("/admin/certificates");
     revalidatePath("/dashboard/certificates");
     revalidatePath("/certifications");
-    return { success: true };
+    return { success: true, archivedAt: (rows[0]?.archived_at as string | undefined) ?? new Date().toISOString() };
   } catch (error) {
     console.error("CERTIFICATE_ARCHIVE_FAILED", error);
     return { success: false, error: classifyCredentialDbError(error, "CERTIFICATE_ARCHIVE_FAILED") };
@@ -677,7 +701,7 @@ export async function restoreCertificate(input: unknown) {
     revalidatePath("/admin/certificates");
     revalidatePath("/dashboard/certificates");
     revalidatePath("/certifications");
-    return { success: true };
+    return { success: true, archivedAt: null };
   } catch (error) {
     console.error("CERTIFICATE_RESTORE_FAILED", error);
     return { success: false, error: classifyCredentialDbError(error, "CERTIFICATE_RESTORE_FAILED") };
@@ -695,13 +719,13 @@ export async function archiveMembershipCard(input: unknown) {
       SET archived_at = COALESCE(archived_at, NOW()),
           updated_at = NOW()
       WHERE id::text = ${parsed.data.cardId}
-      RETURNING id::text AS id
+      RETURNING id::text AS id, archived_at::text AS archived_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
     revalidatePath("/admin/membership-cards");
     revalidatePath("/dashboard/MembershipCard");
     revalidatePath("/certifications");
-    return { success: true };
+    return { success: true, archivedAt: (rows[0]?.archived_at as string | undefined) ?? new Date().toISOString() };
   } catch (error) {
     console.error("MEMBERSHIP_CARD_ARCHIVE_FAILED", error);
     return { success: false, error: classifyCredentialDbError(error, "MEMBERSHIP_CARD_ARCHIVE_FAILED") };
@@ -725,7 +749,7 @@ export async function restoreMembershipCard(input: unknown) {
     revalidatePath("/admin/membership-cards");
     revalidatePath("/dashboard/MembershipCard");
     revalidatePath("/certifications");
-    return { success: true };
+    return { success: true, archivedAt: null };
   } catch (error) {
     console.error("MEMBERSHIP_CARD_RESTORE_FAILED", error);
     return { success: false, error: classifyCredentialDbError(error, "MEMBERSHIP_CARD_RESTORE_FAILED") };
@@ -744,13 +768,13 @@ export async function revokeMembershipCard(input: unknown) {
           revoked_reason = ${parsed.data.reason ?? null},
           updated_at = NOW()
       WHERE id = ${parsed.data.cardId}
-      RETURNING id::text AS id
+      RETURNING id::text AS id, revoked_at::text AS revoked_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
     revalidatePath("/admin/membership-cards");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/MembershipCard");
-    return { success: true };
+    return { success: true, revokedAt: (rows[0]?.revoked_at as string | undefined) ?? new Date().toISOString() };
   } catch (error) {
     console.error("MEMBERSHIP_CARD_REVOKE_FAILED", error);
     return { success: false, error: "MEMBERSHIP_CARD_REVOKE_FAILED" };
@@ -766,6 +790,7 @@ export async function searchStudentsForCredentials(input: unknown) {
   }
 
   activeStudentSearches += 1;
+  const startedAt = Date.now();
   try {
     const pattern = `%${parsed.data.query.toLowerCase()}%`;
     const rows = await sql`
@@ -777,9 +802,14 @@ export async function searchStudentsForCredentials(input: unknown) {
       ORDER BY lower(name) ASC
       LIMIT 20
     `;
+    console.log("STUDENT_SEARCH_TIMING", {
+      queryLength: parsed.data.query.length,
+      rows: rows.length,
+      dbMs: Date.now() - startedAt,
+    });
     return { success: true, data: rows };
   } catch (error) {
-    console.error("STUDENT_SEARCH_FAILED", error);
+    console.error("STUDENT_SEARCH_FAILED", { dbMs: Date.now() - startedAt, error });
     return { success: false, data: [] };
   } finally {
     activeStudentSearches -= 1;

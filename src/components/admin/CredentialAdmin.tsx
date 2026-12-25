@@ -494,7 +494,13 @@ function EditHistoryList({ entries }: { entries: CredentialEditEntry[] | null })
   );
 }
 
-function CertificateRow({ certificate }: { certificate: CertificateOption }) {
+function CertificateRow({
+  certificate,
+  onUpdate,
+}: {
+  certificate: CertificateOption;
+  onUpdate?: (id: string, patch: Partial<CertificateOption>) => void;
+}) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -526,6 +532,8 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
         : await archiveCertificate({ certificateId: certificate.id });
       if (result.success) {
         setArchiveConfirmOpen(false);
+        const nextArchivedAt = certificate.archived_at ? null : (result.archivedAt ?? new Date().toISOString());
+        onUpdate?.(certificate.id, { archived_at: nextArchivedAt });
         setRowStatus({
           kind: "success",
           message: certificate.archived_at ? "Certificate restored." : "Certificate archived.",
@@ -580,6 +588,20 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
       if (result.success) {
         setEditFile(null);
         setIsEditing(false);
+        if (result.updated) {
+          onUpdate?.(certificate.id, {
+            ...(result.updated.student_name ? { student_name: result.updated.student_name } : {}),
+            course_name: result.updated.course_name,
+            holder_institution: result.updated.holder_institution,
+            trainer_name: result.updated.trainer_name,
+            hours: result.updated.hours,
+            result: result.updated.result,
+            location: result.updated.location,
+            signature_name: result.updated.signature_name,
+            certificate_url: result.updated.certificate_url,
+            edit_history: result.updated.edit_history as CredentialEditEntry[],
+          });
+        }
         setRowStatus({ kind: "success", message: "Certificate changes saved." });
         router.refresh();
       } else {
@@ -613,7 +635,10 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
       if (result.success) {
         setConfirmOpen(false);
         setRevokeReason("");
-        setRowStatus({ kind: "success", message: "Certificate revoked. Refreshing list…" });
+        onUpdate?.(certificate.id, {
+          revoked_at: result.revokedAt ?? new Date().toISOString(),
+        });
+        setRowStatus({ kind: "success", message: "Certificate revoked." });
         router.refresh();
       } else {
         const msg = revokeErrorMessage(result.error);
@@ -858,7 +883,13 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   );
 }
 
-function MembershipCardRow({ card }: { card: CardOption }) {
+function MembershipCardRow({
+  card,
+  onUpdate,
+}: {
+  card: CardOption;
+  onUpdate?: (id: string, patch: Partial<CardOption>) => void;
+}) {
   const router = useRouter();
   const [isRevoking, setIsRevoking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -894,6 +925,8 @@ function MembershipCardRow({ card }: { card: CardOption }) {
         : await archiveMembershipCard({ cardId: card.id });
       if (result.success) {
         setArchiveConfirmOpen(false);
+        const nextArchivedAt = card.archived_at ? null : (result.archivedAt ?? new Date().toISOString());
+        onUpdate?.(card.id, { archived_at: nextArchivedAt });
         setRowStatus({
           kind: "success",
           message: card.archived_at ? "Membership card restored." : "Membership card archived.",
@@ -935,6 +968,16 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       if (result.success) {
         setEditPhotoFile(null);
         setIsEditing(false);
+        if (result.updated) {
+          onUpdate?.(card.id, {
+            ...(result.updated.student_name ? { student_name: result.updated.student_name } : {}),
+            holder_institution: result.updated.holder_institution,
+            member_since: result.updated.member_since,
+            validity_end: result.updated.validity_end,
+            photo_url: result.updated.photo_url,
+            edit_history: result.updated.edit_history as CredentialEditEntry[],
+          });
+        }
         setRowStatus({ kind: "success", message: "Membership card changes saved." });
         router.refresh();
       } else {
@@ -968,7 +1011,10 @@ function MembershipCardRow({ card }: { card: CardOption }) {
       if (result.success) {
         setConfirmOpen(false);
         setRevokeReason("");
-        setRowStatus({ kind: "success", message: "Membership card revoked. Refreshing list…" });
+        onUpdate?.(card.id, {
+          revoked_at: result.revokedAt ?? new Date().toISOString(),
+        });
+        setRowStatus({ kind: "success", message: "Membership card revoked." });
         router.refresh();
       } else {
         const msg = revokeErrorMessage(result.error);
@@ -1311,8 +1357,15 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
   };
 
   const [showArchived, setShowArchived] = useState(false);
-  const activeCertificates = certificates.filter((c) => !c.archived_at);
-  const archivedCertificates = certificates.filter((c) => Boolean(c.archived_at));
+  const [certPatches, setCertPatches] = useState<Record<string, Partial<CertificateOption>>>({});
+  const updateCertItem = (id: string, patch: Partial<CertificateOption>) => {
+    setCertPatches((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  };
+  const certList = certificates.map((item) =>
+    certPatches[item.id] ? { ...item, ...certPatches[item.id] } : item
+  );
+  const activeCertificates = certList.filter((c) => !c.archived_at);
+  const archivedCertificates = certList.filter((c) => Boolean(c.archived_at));
 
   return (
     <div>
@@ -1500,7 +1553,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
         ) : (
           <div className="space-y-2">
             {activeCertificates.map((certificate) => (
-              <CertificateRow key={certificate.id} certificate={certificate} />
+              <CertificateRow key={certificate.id} certificate={certificate} onUpdate={updateCertItem} />
             ))}
           </div>
         )}
@@ -1508,7 +1561,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           <div className="mt-4 flex flex-col gap-2">
             <h3 className="ba-label text-ba-text-muted">Archived certificates</h3>
             {archivedCertificates.map((certificate) => (
-              <CertificateRow key={certificate.id} certificate={certificate} />
+              <CertificateRow key={certificate.id} certificate={certificate} onUpdate={updateCertItem} />
             ))}
           </div>
         )}
@@ -1585,8 +1638,15 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
   };
 
   const [showArchived, setShowArchived] = useState(false);
-  const activeCards = cards.filter((c) => !c.archived_at);
-  const archivedCards = cards.filter((c) => Boolean(c.archived_at));
+  const [cardPatches, setCardPatches] = useState<Record<string, Partial<CardOption>>>({});
+  const updateCardItem = (id: string, patch: Partial<CardOption>) => {
+    setCardPatches((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  };
+  const cardList = cards.map((item) =>
+    cardPatches[item.id] ? { ...item, ...cardPatches[item.id] } : item
+  );
+  const activeCards = cardList.filter((c) => !c.archived_at);
+  const archivedCards = cardList.filter((c) => Boolean(c.archived_at));
 
   return (
     <div>
@@ -1699,7 +1759,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
         ) : (
           <div className="space-y-2">
             {activeCards.map((card) => (
-              <MembershipCardRow key={card.id} card={card} />
+              <MembershipCardRow key={card.id} card={card} onUpdate={updateCardItem} />
             ))}
           </div>
         )}
@@ -1707,7 +1767,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
           <div className="mt-4 flex flex-col gap-2">
             <h3 className="ba-label text-ba-text-muted">Archived membership cards</h3>
             {archivedCards.map((card) => (
-              <MembershipCardRow key={card.id} card={card} />
+              <MembershipCardRow key={card.id} card={card} onUpdate={updateCardItem} />
             ))}
           </div>
         )}
