@@ -28,32 +28,45 @@ export default async function AdminDashboard() {
     <AppShell current="dashboard" hideSectionLabel>
       <PageHeader
         title="Dashboard"
-        description="Manage the academy's courses."
+        description="Manage the academy's courses, certificates and membership cards."
       />
 
-      <Card
-        title="Courses"
-        description="Create, edit and publish course content."
-        action={
-          <Link
-            href="/admin/courses"
-            className={getButtonClasses({ variant: "primary", size: "md" })}
-          >
-            Open courses
-          </Link>
-        }
-      />
-
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <Card
+          title="Courses"
+          description="Create, edit and publish course content."
+          action={
+            <Link
+              href="/admin/courses"
+              className={getButtonClasses({ variant: "primary", size: "md" })}
+            >
+              Open courses
+            </Link>
+          }
+        />
         <Card
           title={`${certificateCount} Certificates`}
-          description="Issue and revoke certificates."
-          action={<Link href="/admin/certificates" className={getButtonClasses({ variant: "primary", size: "md" })}>Open certificates</Link>}
+          description="Issue, edit and archive certificates."
+          action={
+            <Link
+              href="/admin/certificates"
+              className={getButtonClasses({ variant: "primary", size: "md" })}
+            >
+              Open certificates
+            </Link>
+          }
         />
         <Card
           title={`${cardCount} Membership Cards`}
-          description="Issue and revoke membership cards."
-          action={<Link href="/admin/membership-cards" className={getButtonClasses({ variant: "primary", size: "md" })}>Open membership cards</Link>}
+          description="Issue, edit and archive membership cards."
+          action={
+            <Link
+              href="/admin/membership-cards"
+              className={getButtonClasses({ variant: "primary", size: "md" })}
+            >
+              Open membership cards
+            </Link>
+          }
         />
       </div>
     </AppShell>
