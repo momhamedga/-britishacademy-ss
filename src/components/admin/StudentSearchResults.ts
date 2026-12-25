@@ -142,40 +142,43 @@ export default function StudentSearchResults({
             createElement(
               "div",
               {
-                className: `grid min-w-0 gap-2 rounded-ba-sm border p-3 ${
+                className: `flex flex-col gap-3 rounded-ba-sm border p-3 sm:flex-row sm:items-center sm:justify-between ${
                   isSelected
                     ? "border-ba-navy-800 bg-ba-gold-200"
                     : isHighlighted
-                      ? "border-2 border-ba-navy-800 bg-ba-surface-2"
-                      : "border-ba-border"
+                      ? "border-ba-gold-500 bg-ba-surface-2 ring-2 ring-ba-focus"
+                      : "border-ba-border bg-white"
                 }`,
                 "data-selected": isSelected,
+                "data-highlighted": isHighlighted,
               },
-              isHighlighted && !isSelected
-                ? createElement(
-                    "span",
-                    { className: "text-xs font-medium text-ba-navy-900" },
-                    "Keyboard highlighted — press Enter to select"
-                  )
-                : null,
-              isSelected
-                ? createElement("span", { className: "text-xs font-medium text-ba-navy-900" }, "Selected")
-                : null,
-              createElement("span", { className: "font-medium" }, student.name),
               createElement(
-                "span",
-                { className: "text-sm break-all" },
-                `Student ID: ${student.student_id}`
+                "div",
+                { className: "grid min-w-0 gap-1" },
+                isHighlighted && !isSelected
+                  ? createElement(
+                      "span",
+                      { className: "text-xs font-medium text-ba-navy-900" },
+                      "Keyboard highlighted — press Enter to select"
+                    )
+                  : null,
+                isSelected
+                  ? createElement("span", { className: "text-xs font-medium text-ba-navy-900" }, "Selected")
+                  : null,
+                createElement("span", { className: "font-medium text-ba-text" }, student.name),
+                createElement(
+                  "span",
+                  { className: "text-sm text-ba-text-muted break-all" },
+                  `Student ID: ${student.student_id}`
+                ),
+                createElement("span", { className: "text-sm text-ba-text-muted break-all" }, student.email)
               ),
-              createElement("span", { className: "text-sm break-all" }, student.email),
               createElement(
                 ButtonComponent,
                 {
                   type: "button",
-                  variant: "primary",
+                  variant: isSelected ? "secondary" : "primary",
                   size: "sm",
-                  fullWidth: true,
-                  className: "justify-start",
                   "aria-pressed": isSelected,
                   onClick: () => onSelect(student.id),
                 },
