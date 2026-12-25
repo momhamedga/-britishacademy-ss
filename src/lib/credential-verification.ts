@@ -3,6 +3,7 @@ export interface CredentialVerificationRecord {
   card_code?: string;
   issued_at: string | Date;
   revoked_at: string | Date | null;
+  archived_at?: string | Date | null;
   course_name?: string | null;
   course_title?: string | null;
   certificate_url?: string | null;
@@ -41,12 +42,12 @@ export async function executeCredentialVerification(
   }
 
   const certificate = await dependencies.findCertificate(code);
-  if (certificate && hasValidHolder(certificate)) {
+  if (certificate && hasValidHolder(certificate) && !certificate.archived_at) {
     return createVerifiedCredential("certificate", certificate);
   }
 
   const card = await dependencies.findMembershipCard(code);
-  if (card && hasValidHolder(card)) {
+  if (card && hasValidHolder(card) && !card.archived_at) {
     return createVerifiedCredential("membership-card", card);
   }
 

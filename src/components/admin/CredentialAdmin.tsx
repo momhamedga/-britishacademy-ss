@@ -3,11 +3,15 @@
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import {
+  archiveCertificate,
+  archiveMembershipCard,
   changeCredentialCode,
   issueCertificate,
   issueMembershipCard,
   removeMembershipCardPhoto,
   replaceMembershipCardPhoto,
+  restoreCertificate,
+  restoreMembershipCard,
   revokeCertificate,
   revokeMembershipCard,
   searchStudentsForCredentials,
@@ -72,6 +76,7 @@ interface CertificateOption {
   code_change_history: CredentialCodeChange[] | null;
   edit_history: CredentialEditEntry[] | null;
   revoked_at: string | null;
+  archived_at: string | null;
 }
 
 interface CardOption {
@@ -90,6 +95,7 @@ interface CardOption {
   code_change_history: CredentialCodeChange[] | null;
   edit_history: CredentialEditEntry[] | null;
   revoked_at: string | null;
+  archived_at: string | null;
 }
 
 function revokeErrorMessage(error: string | undefined) {
@@ -443,8 +449,30 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
   const [isSavingCode, setIsSavingCode] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [editError, setEditError] = useState("");
   const [editHolderName, setEditHolderName] = useState(certificate.student_name);
+
+  const toggleArchive = async () => {
+    setIsArchiving(true);
+    setError("");
+    try {
+      const result = certificate.archived_at
+        ? await restoreCertificate({ certificateId: certificate.id })
+        : await archiveCertificate({ certificateId: certificate.id });
+      if (result.success) {
+        setArchiveConfirmOpen(false);
+        router.refresh();
+      } else {
+        setError(certificate.archived_at ? "The certificate could not be restored. Please try again." : "The certificate could not be archived. Please try again.");
+      }
+    } catch {
+      setError("The certificate archive state could not be updated. Please try again.");
+    } finally {
+      setIsArchiving(false);
+    }
+  };
   const [editCourseName, setEditCourseName] = useState(certificate.course_name === "Unlinked" ? "" : certificate.course_name);
   const [editInstitution, setEditInstitution] = useState(certificate.holder_institution ?? "");
   const [editTrainer, setEditTrainer] = useState(certificate.trainer_name ?? "");
@@ -539,7 +567,13 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
     <Card
       title={certificate.student_name}
       description={`${certificate.course_name || "Unlinked"} — ${certificate.certificate_code}`}
-      action={certificate.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
+      action={
+        certificate.archived_at
+          ? <Badge variant="warning">Archived</Badge>
+          : certificate.revoked_at
+            ? <Badge variant="danger">Revoked</Badge>
+            : undefined
+      }
     >
       <div className="mt-2 grid gap-2">
         {certificate.holder_institution && <p className="text-sm">{certificate.holder_institution}</p>}
@@ -651,7 +685,34 @@ function CertificateRow({ certificate }: { certificate: CertificateOption }) {
         >
           {certificate.revoked_at ? "Revoked" : isRevoking ? "Revoking…" : "Revoke"}
         </Button>
+        {certificate.archived_at ? (
+          <Button
+            variant="secondary"
+            loading={isArchiving}
+            onClick={() => { void toggleArchive(); }}
+          >
+            Restore
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            disabled={isArchiving}
+            onClick={() => { setError(""); setArchiveConfirmOpen(true); }}
+          >
+            Archive
+          </Button>
+        )}
       </div>
+      <ConfirmDialog
+        open={archiveConfirmOpen}
+        title={`Archive certificate ${certificate.certificate_code}?`}
+        body="This removes the certificate from the working list and stops its code from verifying as valid. You can restore it at any time."
+        confirmLabel="Archive certificate"
+        loading={isArchiving}
+        error={error || null}
+        onCancel={() => { if (!isArchiving) { setArchiveConfirmOpen(false); setError(""); } }}
+        onConfirm={() => { void toggleArchive(); }}
+      />
       <ConfirmDialog
         open={confirmOpen}
         title={`Revoke certificate ${certificate.certificate_code}?`}
@@ -695,8 +756,30 @@ function MembershipCardRow({ card }: { card: CardOption }) {
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [editError, setEditError] = useState("");
   const [editHolderName, setEditHolderName] = useState(card.student_name);
+
+  const toggleArchive = async () => {
+    setIsArchiving(true);
+    setError("");
+    try {
+      const result = card.archived_at
+        ? await restoreMembershipCard({ cardId: card.id })
+        : await archiveMembershipCard({ cardId: card.id });
+      if (result.success) {
+        setArchiveConfirmOpen(false);
+        router.refresh();
+      } else {
+        setError(card.archived_at ? "The membership card could not be restored. Please try again." : "The membership card could not be archived. Please try again.");
+      }
+    } catch {
+      setError("The membership card archive state could not be updated. Please try again.");
+    } finally {
+      setIsArchiving(false);
+    }
+  };
   const [editInstitution, setEditInstitution] = useState(card.holder_institution ?? "");
   const [editMemberSince, setEditMemberSince] = useState(card.member_since ? String(card.member_since).slice(0, 10) : "");
   const [editValidityEnd, setEditValidityEnd] = useState(card.validity_end ? String(card.validity_end).slice(0, 10) : "");
@@ -815,7 +898,13 @@ function MembershipCardRow({ card }: { card: CardOption }) {
     <Card
       title={card.student_name}
       description={`${card.card_code} — ${card.validity_end ? `Valid until ${card.validity_end}` : "No expiry"}`}
-      action={card.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
+      action={
+        card.archived_at
+          ? <Badge variant="warning">Archived</Badge>
+          : card.revoked_at
+            ? <Badge variant="danger">Revoked</Badge>
+            : undefined
+      }
     >
       <div className="mt-2 grid gap-2">
         {card.holder_institution && <p className="text-sm">{card.holder_institution}</p>}
@@ -915,7 +1004,34 @@ function MembershipCardRow({ card }: { card: CardOption }) {
         >
           {card.revoked_at ? "Revoked" : isRevoking ? "Revoking…" : "Revoke"}
         </Button>
+        {card.archived_at ? (
+          <Button
+            variant="secondary"
+            loading={isArchiving}
+            onClick={() => { void toggleArchive(); }}
+          >
+            Restore
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            disabled={isArchiving}
+            onClick={() => { setError(""); setArchiveConfirmOpen(true); }}
+          >
+            Archive
+          </Button>
+        )}
       </div>
+      <ConfirmDialog
+        open={archiveConfirmOpen}
+        title={`Archive membership card ${card.card_code}?`}
+        body="This removes the membership card from the working list and stops its code from verifying as valid. You can restore it at any time."
+        confirmLabel="Archive card"
+        loading={isArchiving}
+        error={error || null}
+        onCancel={() => { if (!isArchiving) { setArchiveConfirmOpen(false); setError(""); } }}
+        onConfirm={() => { void toggleArchive(); }}
+      />
       <ConfirmDialog
         open={confirmOpen}
         title={`Revoke membership card ${card.card_code}?`}
@@ -1035,6 +1151,10 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
     }
   });
   };
+
+  const [showArchived, setShowArchived] = useState(false);
+  const activeCertificates = certificates.filter((c) => !c.archived_at);
+  const archivedCertificates = certificates.filter((c) => Boolean(c.archived_at));
 
   return (
     <div>
@@ -1198,17 +1318,32 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
         </div>
       </Card>
       <section className="mt-6 flex flex-col gap-3" aria-labelledby="issued-certificates-heading">
-        <h2 id="issued-certificates-heading" className="ba-title text-ba-text">
-          Issued certificates
-        </h2>
-        {certificates.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="issued-certificates-heading" className="ba-title text-ba-text">
+            Issued certificates
+          </h2>
+          {archivedCertificates.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setShowArchived((prev) => !prev)}>
+              {showArchived ? "Hide archived" : `Show archived (${archivedCertificates.length})`}
+            </Button>
+          )}
+        </div>
+        {activeCertificates.length === 0 ? (
           <Card
             title="No certificates yet"
             description="Issue your first certificate using the form above."
           />
         ) : (
           <div className="space-y-2">
-            {certificates.map((certificate) => (
+            {activeCertificates.map((certificate) => (
+              <CertificateRow key={certificate.id} certificate={certificate} />
+            ))}
+          </div>
+        )}
+        {showArchived && archivedCertificates.length > 0 && (
+          <div className="mt-4 flex flex-col gap-2">
+            <h3 className="ba-label text-ba-text-muted">Archived certificates</h3>
+            {archivedCertificates.map((certificate) => (
               <CertificateRow key={certificate.id} certificate={certificate} />
             ))}
           </div>
@@ -1284,6 +1419,10 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
     }
   });
   };
+
+  const [showArchived, setShowArchived] = useState(false);
+  const activeCards = cards.filter((c) => !c.archived_at);
+  const archivedCards = cards.filter((c) => Boolean(c.archived_at));
 
   return (
     <div>
@@ -1371,17 +1510,32 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
         </div>
       </Card>
       <section className="mt-6 flex flex-col gap-3" aria-labelledby="issued-cards-heading">
-        <h2 id="issued-cards-heading" className="ba-title text-ba-text">
-          Issued membership cards
-        </h2>
-        {cards.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="issued-cards-heading" className="ba-title text-ba-text">
+            Issued membership cards
+          </h2>
+          {archivedCards.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setShowArchived((prev) => !prev)}>
+              {showArchived ? "Hide archived" : `Show archived (${archivedCards.length})`}
+            </Button>
+          )}
+        </div>
+        {activeCards.length === 0 ? (
           <Card
             title="No membership cards yet"
             description="Issue your first membership card using the form above."
           />
         ) : (
           <div className="space-y-2">
-            {cards.map((card) => (
+            {activeCards.map((card) => (
+              <MembershipCardRow key={card.id} card={card} />
+            ))}
+          </div>
+        )}
+        {showArchived && archivedCards.length > 0 && (
+          <div className="mt-4 flex flex-col gap-2">
+            <h3 className="ba-label text-ba-text-muted">Archived membership cards</h3>
+            {archivedCards.map((card) => (
               <MembershipCardRow key={card.id} card={card} />
             ))}
           </div>

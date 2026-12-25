@@ -923,8 +923,8 @@ describe("Credentials: course links, revocation, and student ownership", () => {
 
   it("keeps credential revoke state per row and refreshes after successful actions", () => {
     const source = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
-    assert.match(source, /certificates\.map\(\(certificate\) => \(\s*<CertificateRow key=\{certificate\.id\}/);
-    assert.match(source, /cards\.map\(\(card\) => \(\s*<MembershipCardRow key=\{card\.id\}/);
+    assert.match(source, /activeCertificates\.map\(\(certificate\) => \(\s*<CertificateRow key=\{certificate\.id\}/);
+    assert.match(source, /activeCards\.map\(\(card\) => \(\s*<MembershipCardRow key=\{card\.id\}/);
     assert.match(source, /function CertificateRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
     assert.match(source, /function MembershipCardRow[\s\S]*?const \[isRevoking, setIsRevoking\] = useState\(false\)/);
     assert.match(source, /const result = await revokeCertificate\(\{[\s\S]*?certificateId: certificate\.id,[\s\S]*?reason:/);
@@ -1639,5 +1639,37 @@ describe("Phase 3: Production admin login, health, error boundaries, and hero im
     assert.ok(actions.includes("MAX_CONCURRENT_STUDENT_SEARCHES"));
     assert.ok(actions.includes("lower(name) LIKE"));
     assert.ok(actions.includes("max(64)"));
+  });
+
+  it("treats archived certificates and membership cards as invalid on verification", async () => {
+    const certResult = await executeCredentialVerification("BA-CERT-ARCHIVED", {
+      peekLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      recordFailure: async () => {},
+      findCertificate: async () => ({
+        certificate_code: "BA-CERT-ARCHIVED",
+        holder_name: "Archived Holder",
+        issued_at: "2026-01-01T00:00:00Z",
+        revoked_at: null,
+        archived_at: "2026-02-01T00:00:00Z",
+      }),
+      findMembershipCard: async () => null,
+    });
+    assert.equal(certResult.success, false);
+    assert.equal(certResult.kind, "invalid");
+
+    const cardResult = await executeCredentialVerification("BA-CARD-ARCHIVED", {
+      peekLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+      recordFailure: async () => {},
+      findCertificate: async () => null,
+      findMembershipCard: async () => ({
+        card_code: "BA-CARD-ARCHIVED",
+        holder_name: "Archived Member",
+        issued_at: "2026-01-01T00:00:00Z",
+        revoked_at: null,
+        archived_at: "2026-02-01T00:00:00Z",
+      }),
+    });
+    assert.equal(cardResult.success, false);
+    assert.equal(cardResult.kind, "invalid");
   });
 });

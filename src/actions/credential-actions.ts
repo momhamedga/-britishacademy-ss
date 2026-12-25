@@ -634,6 +634,102 @@ export async function removeMembershipCardPhoto(input: unknown) {
   }
 }
 
+export async function archiveCertificate(input: unknown) {
+  if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
+  const parsed = CertificateIdSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
+
+  try {
+    const rows = await sql`
+      UPDATE public.certificates
+      SET archived_at = COALESCE(archived_at, NOW()),
+          updated_at = NOW()
+      WHERE id::text = ${parsed.data.certificateId}
+      RETURNING id::text AS id
+    `;
+    if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    revalidatePath("/admin/certificates");
+    revalidatePath("/dashboard/certificates");
+    revalidatePath("/certifications");
+    return { success: true };
+  } catch (error) {
+    console.error("CERTIFICATE_ARCHIVE_FAILED", error);
+    return { success: false, error: classifyCredentialDbError(error, "CERTIFICATE_ARCHIVE_FAILED") };
+  }
+}
+
+export async function restoreCertificate(input: unknown) {
+  if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
+  const parsed = CertificateIdSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
+
+  try {
+    const rows = await sql`
+      UPDATE public.certificates
+      SET archived_at = NULL,
+          updated_at = NOW()
+      WHERE id::text = ${parsed.data.certificateId}
+      RETURNING id::text AS id
+    `;
+    if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    revalidatePath("/admin/certificates");
+    revalidatePath("/dashboard/certificates");
+    revalidatePath("/certifications");
+    return { success: true };
+  } catch (error) {
+    console.error("CERTIFICATE_RESTORE_FAILED", error);
+    return { success: false, error: classifyCredentialDbError(error, "CERTIFICATE_RESTORE_FAILED") };
+  }
+}
+
+export async function archiveMembershipCard(input: unknown) {
+  if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
+  const parsed = CardIdSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
+
+  try {
+    const rows = await sql`
+      UPDATE public.membership_cards
+      SET archived_at = COALESCE(archived_at, NOW()),
+          updated_at = NOW()
+      WHERE id::text = ${parsed.data.cardId}
+      RETURNING id::text AS id
+    `;
+    if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    revalidatePath("/admin/membership-cards");
+    revalidatePath("/dashboard/MembershipCard");
+    revalidatePath("/certifications");
+    return { success: true };
+  } catch (error) {
+    console.error("MEMBERSHIP_CARD_ARCHIVE_FAILED", error);
+    return { success: false, error: classifyCredentialDbError(error, "MEMBERSHIP_CARD_ARCHIVE_FAILED") };
+  }
+}
+
+export async function restoreMembershipCard(input: unknown) {
+  if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
+  const parsed = CardIdSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
+
+  try {
+    const rows = await sql`
+      UPDATE public.membership_cards
+      SET archived_at = NULL,
+          updated_at = NOW()
+      WHERE id::text = ${parsed.data.cardId}
+      RETURNING id::text AS id
+    `;
+    if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    revalidatePath("/admin/membership-cards");
+    revalidatePath("/dashboard/MembershipCard");
+    revalidatePath("/certifications");
+    return { success: true };
+  } catch (error) {
+    console.error("MEMBERSHIP_CARD_RESTORE_FAILED", error);
+    return { success: false, error: classifyCredentialDbError(error, "MEMBERSHIP_CARD_RESTORE_FAILED") };
+  }
+}
+
 export async function revokeMembershipCard(input: unknown) {
   if (!(await isAdminAuthorized())) return { success: false, error: "UNAUTHORIZED" };
   const parsed = CardIdSchema.safeParse(input);
@@ -710,7 +806,7 @@ export async function verifyCredentialAction(input: unknown) {
         try {
           rows = await sql`
             SELECT cert.certificate_code, cert.student_id::text AS student_id,
-                   cert.issued_at, cert.revoked_at,
+                   cert.issued_at, cert.revoked_at, cert.archived_at,
                    cert.course_name, c.title AS course_title, cert.certificate_url,
                    COALESCE(s.name, cert.holder_name) AS holder_name,
                    cert.holder_institution, cert.trainer_name, cert.hours,
@@ -743,7 +839,7 @@ export async function verifyCredentialAction(input: unknown) {
           rows = await sql`
             SELECT mc.card_code, mc.student_id::text AS student_id,
                    mc.issued_at, mc.validity_end, mc.member_since,
-                   mc.revoked_at, mc.card_url, mc.photo_url,
+                   mc.revoked_at, mc.archived_at, mc.card_url, mc.photo_url,
                    COALESCE(s.name, mc.holder_name) AS holder_name, mc.holder_institution
             FROM public.membership_cards mc
             LEFT JOIN public.students s ON s.id = mc.student_id

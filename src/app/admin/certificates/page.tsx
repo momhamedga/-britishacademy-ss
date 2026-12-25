@@ -29,6 +29,7 @@ export default async function CertificatesAdminPage() {
     code_change_history: { previousCode: string; newCode: string; changedByRole: string; changedAt: string | null }[] | null;
     edit_history: { changedByRole: string; changedAt: string; changes: Record<string, { from: unknown; to: unknown }> }[] | null;
     revoked_at: string | null;
+    archived_at: string | null;
   }[] = [];
   try {
     courses = await sql`SELECT id::text AS id, title FROM public.courses ORDER BY title ASC` as unknown as typeof courses;
@@ -39,7 +40,7 @@ export default async function CertificatesAdminPage() {
              cert.student_id::text AS student_id,
              COALESCE(s.name, cert.holder_name, 'Unknown holder') AS student_name,
              COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
-             cert.certificate_code, cert.certificate_url, cert.revoked_at, cert.holder_institution,
+             cert.certificate_code, cert.certificate_url, cert.revoked_at, cert.archived_at, cert.holder_institution,
              cert.trainer_name, cert.hours, cert.result, cert.location, cert.signature_name,
              cert.previous_code, cert.code_changed_by, cert.code_changed_by_role,
              cert.code_changed_at, cert.code_change_history, cert.edit_history
@@ -54,6 +55,7 @@ export default async function CertificatesAdminPage() {
         SELECT cert.id::text AS id, cert.student_id::text AS student_id, s.name AS student_name,
                COALESCE(cert.course_name, c.title, 'Unlinked') AS course_name,
                cert.certificate_code, cert.certificate_url, cert.revoked_at,
+               NULL::timestamptz AS archived_at,
                NULL::text AS holder_institution, NULL::text AS trainer_name,
                NULL::numeric AS hours, NULL::text AS result, NULL::text AS location,
                NULL::text AS signature_name, NULL::text AS previous_code,

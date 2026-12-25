@@ -24,6 +24,7 @@ export default async function MembershipCardsAdminPage() {
     code_change_history: { previousCode: string; newCode: string; changedByRole: string; changedAt: string | null }[] | null;
     edit_history: { changedByRole: string; changedAt: string; changes: Record<string, { from: unknown; to: unknown }> }[] | null;
     revoked_at: string | null;
+    archived_at: string | null;
   }[] = [];
   try {
     cards = await sql`
@@ -33,7 +34,7 @@ export default async function MembershipCardsAdminPage() {
              mc.card_code, mc.validity_end, mc.member_since, mc.holder_institution,
              mc.photo_url, mc.previous_code, mc.code_changed_by, mc.code_changed_by_role,
              mc.code_changed_at, mc.code_change_history, mc.edit_history,
-             mc.revoked_at
+             mc.revoked_at, mc.archived_at
       FROM public.membership_cards mc
       LEFT JOIN public.students s ON s.id = mc.student_id
       ORDER BY mc.issued_at DESC
@@ -46,7 +47,8 @@ export default async function MembershipCardsAdminPage() {
                NULL::text AS holder_institution, NULL::text AS photo_url,
                NULL::text AS previous_code, NULL::text AS code_changed_by,
                NULL::text AS code_changed_by_role, NULL::timestamptz AS code_changed_at,
-               NULL::jsonb AS code_change_history, NULL::jsonb AS edit_history, mc.revoked_at
+               NULL::jsonb AS code_change_history, NULL::jsonb AS edit_history, mc.revoked_at,
+               NULL::timestamptz AS archived_at
         FROM public.membership_cards mc
         JOIN public.students s ON s.id = mc.student_id
         ORDER BY mc.issued_at DESC
