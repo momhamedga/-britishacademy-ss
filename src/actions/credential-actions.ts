@@ -155,7 +155,7 @@ export async function issueCertificate(input: unknown) {
         const blob = await put(
           `certificates/${Date.now()}-${randomBytes(8).toString("hex")}`,
           file,
-          { access: "public", contentType: file.type }
+          { access: "private", contentType: file.type }
         );
         return blob.url;
       },
@@ -224,7 +224,7 @@ export async function updateCertificate(input: unknown) {
         const blob = await put(
           `certificates/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.certificateFile,
-          { access: "public", contentType: parsed.data.certificateFile.type }
+          { access: "private", contentType: parsed.data.certificateFile.type }
         );
         uploadedUrl = blob.url;
       } catch (uploadError) {
@@ -365,7 +365,7 @@ export async function updateMembershipCard(input: unknown) {
         const photo = await put(
           `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.photoFile,
-          { access: "public", contentType: parsed.data.photoFile.type }
+          { access: "private", contentType: parsed.data.photoFile.type }
         );
         uploadedUrl = photo.url;
       } catch (uploadError) {
@@ -470,15 +470,25 @@ export async function revokeCertificate(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
+    const existing = await sql`
+      SELECT certificate_url FROM public.certificates
+      WHERE id = ${parsed.data.certificateId}
+      LIMIT 1
+    `;
+    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
+    const previousUrl = (existing[0]?.certificate_url as string | null) ?? null;
+
     const rows = await sql`
       UPDATE public.certificates
       SET revoked_at = COALESCE(revoked_at, NOW()),
           revoked_reason = ${parsed.data.reason ?? null},
+          certificate_url = NULL,
           updated_at = NOW()
       WHERE id = ${parsed.data.certificateId}
       RETURNING id::text AS id, revoked_at::text AS revoked_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    if (previousUrl) await deleteBlobSafely(previousUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
     revalidatePath("/admin/certificates");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/certificates");
@@ -506,7 +516,7 @@ export async function issueMembershipCard(input: unknown) {
         const photo = await put(
           `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
           photoFile,
-          { access: "public", contentType: photoFile.type }
+          { access: "private", contentType: photoFile.type }
         );
         return photo.url;
       },
@@ -607,7 +617,7 @@ export async function replaceMembershipCardPhoto(input: unknown) {
           const photo = await put(
             `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
             parsed.data.photoFile,
-            { access: "public", contentType: parsed.data.photoFile.type }
+            { access: "private", contentType: parsed.data.photoFile.type }
           );
           return photo.url;
         },
@@ -673,14 +683,24 @@ export async function archiveCertificate(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
+    const existing = await sql`
+      SELECT certificate_url FROM public.certificates
+      WHERE id::text = ${parsed.data.certificateId}
+      LIMIT 1
+    `;
+    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
+    const previousUrl = (existing[0]?.certificate_url as string | null) ?? null;
+
     const rows = await sql`
       UPDATE public.certificates
       SET archived_at = COALESCE(archived_at, NOW()),
+          certificate_url = NULL,
           updated_at = NOW()
       WHERE id::text = ${parsed.data.certificateId}
       RETURNING id::text AS id, archived_at::text AS archived_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    if (previousUrl) await deleteBlobSafely(previousUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
     revalidatePath("/admin/certificates");
     revalidatePath("/dashboard/certificates");
     revalidatePath("/certifications");
@@ -721,14 +741,24 @@ export async function archiveMembershipCard(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
+    const existing = await sql`
+      SELECT photo_url FROM public.membership_cards
+      WHERE id::text = ${parsed.data.cardId}
+      LIMIT 1
+    `;
+    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
+    const previousPhotoUrl = (existing[0]?.photo_url as string | null) ?? null;
+
     const rows = await sql`
       UPDATE public.membership_cards
       SET archived_at = COALESCE(archived_at, NOW()),
+          photo_url = NULL,
           updated_at = NOW()
       WHERE id::text = ${parsed.data.cardId}
       RETURNING id::text AS id, archived_at::text AS archived_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    if (previousPhotoUrl) await deleteBlobSafely(previousPhotoUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
     revalidatePath("/admin/membership-cards");
     revalidatePath("/dashboard/MembershipCard");
     revalidatePath("/certifications");
@@ -769,15 +799,25 @@ export async function revokeMembershipCard(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
+    const existing = await sql`
+      SELECT photo_url FROM public.membership_cards
+      WHERE id = ${parsed.data.cardId}
+      LIMIT 1
+    `;
+    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
+    const previousPhotoUrl = (existing[0]?.photo_url as string | null) ?? null;
+
     const rows = await sql`
       UPDATE public.membership_cards
       SET revoked_at = COALESCE(revoked_at, NOW()),
           revoked_reason = ${parsed.data.reason ?? null},
+          photo_url = NULL,
           updated_at = NOW()
       WHERE id = ${parsed.data.cardId}
       RETURNING id::text AS id, revoked_at::text AS revoked_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    if (previousPhotoUrl) await deleteBlobSafely(previousPhotoUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
     revalidatePath("/admin/membership-cards");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/MembershipCard");

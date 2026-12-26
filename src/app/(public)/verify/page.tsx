@@ -5,6 +5,7 @@ import VerifyForm from "@/components/verify/VerifyForm";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders } from "@/lib/rate-limit";
+import { buildSignedBlobUrl } from "@/lib/private-blob";
 import {
   executePublicVerifyLookup,
   normalizeVerifyCode,
@@ -90,7 +91,7 @@ export default async function PublicVerifyPage({
                  COALESCE(s.name, cert.holder_name) AS holder_name,
                  COALESCE(cert.course_name, c.title, 'Certificate') AS course_name,
                  cert.holder_institution, cert.trainer_name, cert.hours,
-                 cert.result, cert.location,
+                 cert.result, cert.location, cert.certificate_url,
                  cert.issued_at::text AS issued_at,
                  cert.revoked_at::text AS revoked_at,
                  cert.revoked_reason,
@@ -216,6 +217,23 @@ export default async function PublicVerifyPage({
               <div><dt className="font-medium text-ba-text-muted">Issue date</dt><dd className="text-ba-text">{formatDateUtc(result.issuedAt)}</dd></div>
               <div><dt className="font-medium text-ba-text-muted">Certificate code</dt><dd className="text-ba-text">{result.code}</dd></div>
             </dl>
+
+            {result.outcome === "valid" && (() => {
+              const signedCertUrl = buildSignedBlobUrl(result.certificateUrl);
+              if (!signedCertUrl) return null;
+              return (
+                <div className="mt-4 pt-4 border-t border-ba-border">
+                  <a
+                    href={signedCertUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-10 items-center justify-center rounded-ba-sm border border-ba-border bg-white px-4 text-sm font-medium text-ba-navy-800 hover:border-ba-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ba-focus"
+                  >
+                    View certificate file
+                  </a>
+                </div>
+              );
+            })()}
           </section>
         )}
 
@@ -224,13 +242,19 @@ export default async function PublicVerifyPage({
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-ba-border pb-4">
               <div className="flex items-center gap-4">
                 <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-ba-sm border border-ba-border bg-ba-surface-2">
-                  <Image
-                    src={result.photoUrl || "/logo.webp"}
-                    alt={result.holderName}
-                    fill
-                    sizes="64px"
-                    className={result.photoUrl ? "object-cover" : "object-contain p-2"}
-                  />
+                  {(() => {
+                    const signedPhotoUrl = result.outcome === "valid" ? buildSignedBlobUrl(result.photoUrl) : null;
+                    return (
+                      <Image
+                        src={signedPhotoUrl || "/logo.webp"}
+                        alt={result.holderName}
+                        fill
+                        unoptimized={Boolean(signedPhotoUrl)}
+                        sizes="64px"
+                        className={signedPhotoUrl ? "object-cover" : "object-contain p-2"}
+                      />
+                    );
+                  })()}
                 </div>
                 <div>
                   <h2 className="ba-title text-ba-text">{result.holderName}</h2>

@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lock, User, ShieldCheck, Loader2, UserPlus, Fingerprint, Cpu } from 'lucide-react';
+import { Lock, User, ShieldCheck, Loader2, Fingerprint, Cpu } from 'lucide-react';
 import { loginToPortal } from '@/actions/portal-auth';
 import Link from 'next/link';
 
@@ -160,18 +160,6 @@ export default function PortalLoginPage() {
               className="text-[8px] md:text-[9px] text-white/30 hover:text-gold transition-colors uppercase font-black tracking-[0.2em] block text-center"
             >
               forget password ?
-            </Link>
-
-            <Link href="/register" className="block">
-              <motion.div
-                whileTap={{ scale: 0.98 }}
-                className="w-full py-3 border border-white/5 rounded-xl flex items-center justify-center gap-3 bg-white/5 hover:bg-white/8 transition-all"
-              >
-                <UserPlus size={14} className="text-gold/50" />
-                <span className="text-[9px] md:text-[10px] font-black text-white/60 uppercase tracking-widest">
-                   New Student
-                </span>
-              </motion.div>
             </Link>
           </div>
         </div>

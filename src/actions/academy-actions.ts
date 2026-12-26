@@ -1,7 +1,6 @@
 
 "use server"
 import { sql } from "@/lib/db";
-import { randomBytes } from "crypto";
 import { Course } from "@/types";
 import { revalidatePath } from "next/cache";
 import { getCurrentStudentId } from "@/lib/session";
@@ -207,30 +206,8 @@ export async function updateLessonProgress(
             AND course_id::text = ${targetCourseId}
         `;
       },
-      issueCertificateIfMissing: async (studentId, targetCourseId) => {
-        const existingCert = await sql`
-          SELECT id FROM public.certificates
-          WHERE student_id::text = ${studentId} AND course_id::text = ${targetCourseId}
-          LIMIT 1
-        `;
-        if (existingCert.length > 0) return;
-
-        const courseData = await sql`
-          SELECT certificate_template_url FROM public.courses
-          WHERE id::text = ${targetCourseId}
-          LIMIT 1
-        `;
-        const certUrl = courseData[0]?.certificate_template_url || null;
-        const uniqueSerial = `BA-CERT-${randomBytes(18).toString("base64url").toUpperCase()}`;
-
-        await sql`
-          INSERT INTO public.certificates (student_id, course_id, certificate_code, certificate_url, issued_at)
-          VALUES (${studentId}::uuid, ${targetCourseId}, ${uniqueSerial}, ${certUrl}, NOW())
-        `;
-      },
       revalidate: () => {
         revalidatePath('/dashboard/courses');
-        revalidatePath('/dashboard/certificates');
       },
     });
   } catch (error) {

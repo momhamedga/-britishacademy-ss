@@ -17,15 +17,13 @@ import {
   getCurrentStudentId,
 } from '@/lib/session';
 import { hashPassword, verifyPassword, isLegacyPlaintext } from '@/lib/password';
-import { escapeHtml, getSafeRedirectPath } from '@/lib/security';
+import { escapeHtml } from '@/lib/security';
 import { checkDatabaseRateLimit, peekDatabaseRateLimit, recordDatabaseRateLimitFailure, getClientIpFromHeaders } from '@/lib/rate-limit';
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_IP_LIMIT = 20;
 const LOGIN_ID_LIMIT = 15;
 const ADMIN_LOGIN_IP_LIMIT = 5;
-const REGISTER_IP_LIMIT = 5;
-const REGISTER_EMAIL_LIMIT = 3;
 const RESET_IP_LIMIT = 5;
 const RESET_EMAIL_LIMIT = 3;
 
@@ -217,66 +215,11 @@ export async function requestPasswordReset(
  * تسجيل طالب جديد - (تم إصلاح خطأ الـ rows[0])
  */
 export async function registerStudent(prevState: unknown, formData: FormData) {
-  const name = formData.get('name') as string;
-  const email = formData.get('email') as string;
-  const password = formData.get('password') as string;
-  const student_id = formData.get('student_id') as string;
-  const callbackUrl = (formData.get('callbackUrl') as string) || '/dashboard';
-
-  try {
-    if (!name || !email || !student_id || !password) {
-       return { error: "CRITICAL: INCOMPLETE DATA VECTOR" };
-    }
-
-    const clientIp = getClientIpFromHeaders(await headers());
-    const normalizedEmail = email.trim().toLowerCase();
-
-    const ipLimit = await checkDatabaseRateLimit(`register:ip:${clientIp}`, REGISTER_IP_LIMIT, RATE_LIMIT_WINDOW_MS);
-    if (!ipLimit.allowed) {
-      return { error: `Too many registration attempts. Please wait ${ipLimit.retryAfterSeconds} seconds and try again.` };
-    }
-
-    const emailLimit = await checkDatabaseRateLimit(`register:email:${normalizedEmail}`, REGISTER_EMAIL_LIMIT, RATE_LIMIT_WINDOW_MS);
-    if (!emailLimit.allowed) {
-      return { error: `Too many registration attempts. Please wait ${emailLimit.retryAfterSeconds} seconds and try again.` };
-    }
-
-    // 🛡️ فحص إذا كان الإيميل أو الـ ID موجود مسبقاً لمنع خطأ الـ Unique
-    const existing = await sql`SELECT id FROM students WHERE email = ${email} OR student_id = ${student_id} LIMIT 1`;
-    if (existing && existing.length > 0) {
-      return { error: "IDENTITY VECTOR OR EMAIL ALREADY ASSIGNED" };
-    }
-
-    // التنفيذ مع جلب الـ ID المولد (UUID)
-    const result = await sql`
-      INSERT INTO students (name, email, student_id, access_code, rank, progress)
-      VALUES (${name}, ${email}, ${student_id}, ${hashPassword(password)}, 'AGENT', 0)
-      RETURNING id
-    `;
-
-    const newId = result[0]?.id;
-
-    if (!newId) throw new Error("ID_GENERATION_FAILED");
-
-    const cookieStore = await cookies();
-    const isSecure = await isHttpsRequest();
-    cookieStore.set(AUTH_COOKIE, await createStudentSessionToken(newId.toString()), {
-      httpOnly: true,
-      secure: isSecure,
-      sameSite: 'lax',
-      maxAge: STUDENT_SESSION_MAX_AGE,
-      path: '/',
-    });
-
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('NEXT_REDIRECT')) throw error;
-    console.error("🔴 Registration Error Detail:", error);
-    return { error: "TERMINAL ERROR: DATABASE SYNC FAILED" };
-  }
-
-  revalidatePath('/');
-  // 🛡️ منع Open Redirect: نقبل مسارات داخلية فقط
-  redirect(getSafeRedirectPath(callbackUrl));
+  void prevState;
+  void formData;
+  return {
+    error: "Public registration is closed. Please contact the British Academy to enrol.",
+  };
 }
 
 /**

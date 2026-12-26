@@ -64,7 +64,7 @@ export async function createStudent(input: unknown) {
         const blob = await put(
           `students/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.photoFile,
-          { access: "public", contentType: parsed.data.photoFile.type }
+          { access: "private", contentType: parsed.data.photoFile.type }
         );
         uploadedUrl = blob.url;
       } catch (uploadErr) {
@@ -165,7 +165,7 @@ export async function updateStudent(input: unknown) {
         const blob = await put(
           `students/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.photoFile,
-          { access: "public", contentType: parsed.data.photoFile.type }
+          { access: "private", contentType: parsed.data.photoFile.type }
         );
         uploadedUrl = blob.url;
       } catch (uploadErr) {

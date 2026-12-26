@@ -81,7 +81,7 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.equal(res.completedCount, 1);
     assert.deepEqual(res.completedLessons, ["l-1"]);
     assert.equal(res.progress, 33);
-    assert.equal(res.shouldIssueCertificate, false);
+    assert.equal("shouldIssueCertificate" in res, false);
   });
 
   it("validates membership card dates and accepts an optional accepted member photo", () => {
@@ -104,7 +104,7 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.ok(adminUi.includes("photoFile"));
   });
 
-  it("tracks duplicate lesson titles independently by lesson.id so certificates still unlock", () => {
+  it("tracks duplicate lesson titles independently by lesson.id without auto-issuing certificates", () => {
     const duplicateTitleLessons: LessonRecord[] = [
       { id: "dup-1", title: "Practical Exercise" },
       { id: "dup-2", title: "Practical Exercise" },
@@ -116,7 +116,6 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.deepEqual(step1.completedLessons, ["dup-1"]);
     assert.equal(step1.completedCount, 1);
     assert.equal(step1.progress, 50);
-    assert.equal(step1.shouldIssueCertificate, false);
 
     const step2 = computeServerCourseProgress(
       duplicateTitleLessons,
@@ -126,7 +125,7 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.deepEqual(step2.completedLessons, ["dup-1", "dup-2"]);
     assert.equal(step2.completedCount, 2);
     assert.equal(step2.progress, 100);
-    assert.equal(step2.shouldIssueCertificate, true);
+    assert.equal("shouldIssueCertificate" in step2, false);
   });
 
   it("preserves a legacy single title containing a comma when it matches a known lesson", () => {
@@ -143,23 +142,21 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.equal(res.completedCount, 1);
   });
 
-  it("never issues a certificate when course has zero lessons", () => {
+  it("never reports certificate issuance when course has zero lessons", () => {
     const res = computeServerCourseProgress([], JSON.stringify(["l-1"]));
     assert.equal(res.totalLessons, 0);
     assert.equal(res.progress, 0);
-    assert.equal(res.shouldIssueCertificate, false);
+    assert.equal("shouldIssueCertificate" in res, false);
   });
 
   it("executeUpdateLessonProgress rejects unauthenticated and unenrolled callers", async () => {
     let savedCount = 0;
-    let certIssued = 0;
 
     const unauth = await executeUpdateLessonProgress("course-1", { lessonKey: "l-1" }, {
       getStudentId: async () => null,
       getEnrollmentStatus: async () => ({ status: null }),
       getCourseLessons: async () => lessons,
       saveProgress: async () => { savedCount += 1; },
-      issueCertificateIfMissing: async () => { certIssued += 1; },
     });
     assert.deepEqual(unauth, { error: "UNAUTHORIZED" });
 
@@ -168,21 +165,16 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
       getEnrollmentStatus: async () => null,
       getCourseLessons: async () => lessons,
       saveProgress: async () => { savedCount += 1; },
-      issueCertificateIfMissing: async () => { certIssued += 1; },
     });
     assert.deepEqual(unenrolled, { error: "NOT_ENROLLED" });
 
     assert.equal(savedCount, 0);
-    assert.equal(certIssued, 0);
   });
 
-  it("executeUpdateLessonProgress collapses duplicates and blocks forged client counts from issuing certificates", async () => {
+  it("executeUpdateLessonProgress collapses duplicates and ignores forged client counts", async () => {
     let currentStatus: string | null = JSON.stringify(["l-1", "l-1", "fake-lesson"]);
     let lastProgress = 0;
-    let certIssued = 0;
 
-    // Even if a caller smuggles totalLessons/completedLessonsCount in the action payload,
-    // they are ignored and only the server's DB lessons and completions count.
     const forgedPayload = {
       lessonKey: "l-2",
       totalLessons: 1,
@@ -197,20 +189,15 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
         lastProgress = progress;
         currentStatus = statusJson;
       },
-      issueCertificateIfMissing: async () => {
-        certIssued += 1;
-      },
     });
 
     assert.equal("success" in res && res.success, true);
     assert.equal(lastProgress, 67);
-    assert.equal(certIssued, 0);
     assert.deepEqual(JSON.parse(currentStatus!), [
       { id: "l-1", title: "Module 1: Intro" },
       { id: "l-2", title: "Module 2: Risk" },
     ]);
 
-    // Completing the final real DB lesson now reaches 3/3 = 100% and issues the certificate.
     const finalRes = await executeUpdateLessonProgress("course-1", { lessonKey: "l-3" }, {
       getStudentId: async () => "student-1",
       getEnrollmentStatus: async () => ({ status: currentStatus }),
@@ -219,13 +206,9 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
         lastProgress = progress;
         currentStatus = statusJson;
       },
-      issueCertificateIfMissing: async () => {
-        certIssued += 1;
-      },
     });
     assert.equal("success" in finalRes && finalRes.success, true);
     assert.equal(lastProgress, 100);
-    assert.equal(certIssued, 1);
   });
 
   it("preserves student completions when a course edit replaces lesson IDs", async () => {
@@ -234,42 +217,32 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
       { id: "old-2", title: "Module 2: Risk" },
     ];
     let storedStatus: string | null = null;
-    let certIssued = 0;
 
-    // Student completes the first lesson, persisted as { id, title }.
     await executeUpdateLessonProgress("course-1", { lessonKey: "old-1" }, {
       getStudentId: async () => "student-1",
       getEnrollmentStatus: async () => ({ status: storedStatus }),
       getCourseLessons: async () => originalLessons,
       saveProgress: async (_s, _c, _p, statusJson) => { storedStatus = statusJson; },
-      issueCertificateIfMissing: async () => { certIssued += 1; },
     });
     assert.deepEqual(JSON.parse(storedStatus!), [{ id: "old-1", title: "Module 1: Intro" }]);
-    assert.equal(certIssued, 0);
 
-    // Course is saved and lessons are re-inserted with fresh IDs.
     const reInsertedLessons: LessonRecord[] = [
       { id: "new-1", title: "Module 1: Intro" },
       { id: "new-2", title: "Module 2: Risk" },
     ];
 
-    // Reading progress still resolves Module 1 via title fallback.
     const afterEdit = computeServerCourseProgress(reInsertedLessons, storedStatus);
     assert.deepEqual(afterEdit.completedLessons, ["new-1"]);
     assert.equal(afterEdit.progress, 50);
-    assert.equal(afterEdit.shouldIssueCertificate, false);
 
-    // Completing Module 2 unlocks the certificate at 2/2 = 100% and re-writes with new IDs.
     const finalRes = await executeUpdateLessonProgress("course-1", { lessonKey: "new-2" }, {
       getStudentId: async () => "student-1",
       getEnrollmentStatus: async () => ({ status: storedStatus }),
       getCourseLessons: async () => reInsertedLessons,
       saveProgress: async (_s, _c, _p, statusJson) => { storedStatus = statusJson; },
-      issueCertificateIfMissing: async () => { certIssued += 1; },
     });
     assert.equal("success" in finalRes && finalRes.success, true);
     assert.equal(finalRes.progress, 100);
-    assert.equal(certIssued, 1);
     assert.deepEqual(JSON.parse(storedStatus!), [
       { id: "new-1", title: "Module 1: Intro" },
       { id: "new-2", title: "Module 2: Risk" },
@@ -284,6 +257,14 @@ describe("Fix 1: Server-side progress, duplicate titles, and updateLessonProgres
     assert.ok(
       fnBody.includes("return await executeUpdateLessonProgress(courseId, action,"),
       "updateLessonProgress must delegate directly to executeUpdateLessonProgress"
+    );
+    assert.ok(
+      !academySrc.includes("INSERT INTO public.certificates"),
+      "academy-actions.ts must never insert into public.certificates"
+    );
+    assert.ok(
+      !academySrc.includes("issueCertificateIfMissing"),
+      "academy-actions.ts must not auto-issue certificates"
     );
     const sigMatch = academySrc.match(/export async function updateLessonProgress\([\s\S]*?\)/);
     assert.ok(sigMatch);
@@ -532,17 +513,57 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
     assert.equal(recordedFailures, 0);
   });
 
-  it("prefers x-real-ip and uses the last x-forwarded-for entry so rotating the first XFF entry has no effect", () => {
-    const spoof1 = new Headers({ "x-forwarded-for": "198.51.100.1, 203.0.113.9" });
-    const spoof2 = new Headers({ "x-forwarded-for": "198.51.100.2, 203.0.113.9" });
-    assert.equal(getClientIpFromHeaders(spoof1), "203.0.113.9");
-    assert.equal(getClientIpFromHeaders(spoof2), "203.0.113.9");
-
-    const withRealIp = new Headers({
+  it("uses only the first x-forwarded-for hop and ignores spoofed x-real-ip headers", () => {
+    const headers1 = new Headers({
       "x-real-ip": "192.0.2.55",
-      "x-forwarded-for": "198.51.100.99, 203.0.113.9",
+      "x-forwarded-for": "198.51.100.1, 203.0.113.9",
     });
-    assert.equal(getClientIpFromHeaders(withRealIp), "192.0.2.55");
+    const headers2 = new Headers({
+      "x-real-ip": "192.0.2.99",
+      "x-forwarded-for": "198.51.100.1, 203.0.113.42",
+    });
+    assert.equal(getClientIpFromHeaders(headers1), "198.51.100.1");
+    assert.equal(getClientIpFromHeaders(headers2), "198.51.100.1");
+    assert.equal(getClientIpFromHeaders(new Headers({ "x-real-ip": "192.0.2.55" })), "unknown");
+  });
+
+  it("keeps student and credential blobs private and signs short-lived URLs", async () => {
+    const credentialActionsSrc = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    const studentActionsSrc = readFileSync(resolve("src/actions/student-actions.ts"), "utf8");
+    assert.ok(!credentialActionsSrc.includes('access: "public"'));
+    assert.ok(!studentActionsSrc.includes('access: "public"'));
+    assert.ok(credentialActionsSrc.includes('access: "private"'));
+    assert.ok(studentActionsSrc.includes('access: "private"'));
+    assert.ok(credentialActionsSrc.includes("certificate_url = NULL"));
+    assert.ok(credentialActionsSrc.includes("photo_url = NULL"));
+
+    const prevSecret = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = "test-secret-key-at-least-16-chars";
+    try {
+      const { createSignedBlobToken, verifySignedBlobToken, isAllowedVercelBlobUrl } = await import("../src/lib/private-blob.ts");
+      const validUrl = "https://abc123.private.blob.vercel-storage.com/certificates/test.pdf";
+      assert.equal(isAllowedVercelBlobUrl(validUrl), true);
+      assert.equal(isAllowedVercelBlobUrl("https://evil.example.com/file.pdf"), false);
+      const token = createSignedBlobToken(validUrl, 60);
+      assert.deepEqual(verifySignedBlobToken(token), { url: validUrl });
+      assert.equal(verifySignedBlobToken(`${token}x`), null);
+      assert.equal(verifySignedBlobToken(token, Math.floor(Date.now() / 1000) + 120), null);
+    } finally {
+      if (prevSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = prevSecret;
+    }
+  });
+
+  it("closes public registration route, login link, and server action", () => {
+    assert.equal(existsSync(resolve("src/app/(public)/register/page.tsx")), false);
+    const loginSrc = readFileSync(resolve("src/app/(public)/login/page.tsx"), "utf8");
+    assert.ok(!loginSrc.includes('href="/register"'));
+    const authSrc = readFileSync(resolve("src/actions/portal-auth.ts"), "utf8");
+    const regStart = authSrc.indexOf("export async function registerStudent(");
+    assert.ok(regStart > -1);
+    const regBody = authSrc.slice(regStart, regStart + 300);
+    assert.ok(regBody.includes("Public registration is closed"));
+    assert.ok(!regBody.includes("INSERT INTO students"));
   });
 
   it("admin login has no constant global bucket and cookies stay Secure in production", () => {
