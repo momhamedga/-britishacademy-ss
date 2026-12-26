@@ -24,7 +24,7 @@ async function deleteBlobSafely(url: string): Promise<void> {
       UNION ALL
       SELECT 1 FROM public.courses WHERE certificate_template_url = ${url} OR image_url = ${url}
       UNION ALL
-      SELECT 1 FROM public.students WHERE photo_url = ${url}
+      SELECT 1 FROM public.students WHERE photo_url = ${url} OR membership_card_url = ${url}
       LIMIT 1
     `;
     if (refs.length > 0) return;

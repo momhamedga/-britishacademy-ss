@@ -7,7 +7,7 @@ import { del, put } from "@vercel/blob";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders, peekDatabaseRateLimit, recordDatabaseRateLimitFailure } from "@/lib/rate-limit";
-import { getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
+import { buildSignedBlobUrl, getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
 import { headers } from "next/headers";
 import {
   CertificateEditSchema,
@@ -52,7 +52,7 @@ async function deleteBlobSafely(url: string, logLabel: string): Promise<void> {
       UNION ALL
       SELECT 1 FROM public.courses WHERE certificate_template_url = ${url} OR image_url = ${url}
       UNION ALL
-      SELECT 1 FROM public.students WHERE photo_url = ${url}
+      SELECT 1 FROM public.students WHERE photo_url = ${url} OR membership_card_url = ${url}
       LIMIT 1
     `;
     if (refs.length > 0) return;
@@ -696,24 +696,14 @@ export async function archiveCertificate(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
-    const existing = await sql`
-      SELECT certificate_url FROM public.certificates
-      WHERE id::text = ${parsed.data.certificateId}
-      LIMIT 1
-    `;
-    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
-    const previousUrl = (existing[0]?.certificate_url as string | null) ?? null;
-
     const rows = await sql`
       UPDATE public.certificates
       SET archived_at = COALESCE(archived_at, NOW()),
-          certificate_url = NULL,
           updated_at = NOW()
       WHERE id::text = ${parsed.data.certificateId}
       RETURNING id::text AS id, archived_at::text AS archived_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
-    if (previousUrl) await deleteBlobSafely(previousUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
     revalidatePath("/admin/certificates");
     revalidatePath("/dashboard/certificates");
     revalidatePath("/certifications");
@@ -754,24 +744,14 @@ export async function archiveMembershipCard(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
-    const existing = await sql`
-      SELECT photo_url FROM public.membership_cards
-      WHERE id::text = ${parsed.data.cardId}
-      LIMIT 1
-    `;
-    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
-    const previousPhotoUrl = (existing[0]?.photo_url as string | null) ?? null;
-
     const rows = await sql`
       UPDATE public.membership_cards
       SET archived_at = COALESCE(archived_at, NOW()),
-          photo_url = NULL,
           updated_at = NOW()
       WHERE id::text = ${parsed.data.cardId}
       RETURNING id::text AS id, archived_at::text AS archived_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
-    if (previousPhotoUrl) await deleteBlobSafely(previousPhotoUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
     revalidatePath("/admin/membership-cards");
     revalidatePath("/dashboard/MembershipCard");
     revalidatePath("/certifications");
@@ -882,7 +862,7 @@ export async function verifyCredentialAction(input: unknown) {
 
   try {
     const ip = getClientIpFromHeaders(await headers());
-    return await executeCredentialVerification(parsed.data.code, {
+    const verified = await executeCredentialVerification(parsed.data.code, {
       peekLimit: () => peekDatabaseRateLimit(
         `credential-verify:ip:${ip}`,
         10,
@@ -952,6 +932,12 @@ export async function verifyCredentialAction(input: unknown) {
         return (rows[0] as CredentialVerificationRecord | undefined) ?? null;
       },
     });
+    if (!verified.success) return verified;
+    return {
+      ...verified,
+      assetUrl: verified.assetUrl ? buildSignedBlobUrl(verified.assetUrl) : null,
+      photoUrl: verified.photoUrl ? buildSignedBlobUrl(verified.photoUrl) : null,
+    };
   } catch (error) {
     console.error("CREDENTIAL_VERIFY_FAILED", error);
     return { success: false as const, kind: "system-error" as const, message: "We're having a temporary problem on our side. Please try again." };

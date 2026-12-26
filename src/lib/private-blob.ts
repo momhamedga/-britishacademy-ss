@@ -1,9 +1,13 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
-const DEFAULT_TTL_SECONDS = 300; // 5 minutes
+const DEFAULT_TTL_SECONDS = 3600; // 1 hour
 
-export function getPrivateBlobToken(): string | undefined {
-  return process.env.PRIVATE_BLOB_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN || undefined;
+export function getPrivateBlobToken(): string {
+  const token = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
+  if (!token) {
+    throw new Error("private blob store not configured");
+  }
+  return token;
 }
 
 export function isPrivateVercelBlobUrl(value: string): boolean {
