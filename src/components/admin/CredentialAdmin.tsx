@@ -31,6 +31,7 @@ import ConfirmDialog from "./ui/ConfirmDialog";
 import StudentSearchResults from "./StudentSearchResults";
 import type { StudentSearchActionButtonProps } from "./StudentSearchResults";
 import { createCredentialPhotoRemoveHandler } from "@/lib/file-drop-control";
+import { toAdminCredentialFileUrl } from "@/lib/credential-file-url";
 import {
   CredentialStudentSearchController,
   clearCredentialStudentSearch,
@@ -842,7 +843,7 @@ function CertificateRow({
         <p className="text-sm text-ba-text-muted">
           {certificate.certificate_url ? (
             <a
-              href={certificate.certificate_url}
+              href={toAdminCredentialFileUrl(certificate.certificate_url) || "#"}
               target="_blank"
               rel="noopener noreferrer"
               className="underline text-ba-navy-800 hover:text-ba-navy-700"
@@ -915,7 +916,7 @@ function CertificateRow({
                   id={`edit-cert-file-${certificate.id}`}
                   label="Replace certificate file"
                   urlValue=""
-                  previewSrc={certificate.certificate_url || "/logo.webp"}
+                  previewSrc={toAdminCredentialFileUrl(certificate.certificate_url) || "/logo.webp"}
                   selectedFileName={editFile?.name ?? null}
                   accept="application/pdf,image/jpeg,image/png,image/webp"
                   showPreview={false}
@@ -1286,7 +1287,7 @@ function MembershipCardRow({
           <PhotoUploadControl
             id={`card-photo-${card.id}`}
             file={photoFile}
-            photoUrl={card.photo_url}
+            photoUrl={toAdminCredentialFileUrl(card.photo_url)}
             onFileChange={setPhotoFile}
             onRemoveCurrentPhoto={() => { void removePhoto(); }}
             disabled={isSavingPhoto || isRemovingPhoto}
@@ -1319,7 +1320,7 @@ function MembershipCardRow({
                 <PhotoUploadControl
                   id={`edit-card-photo-${card.id}`}
                   file={editPhotoFile}
-                  photoUrl={card.photo_url}
+                  photoUrl={toAdminCredentialFileUrl(card.photo_url)}
                   onFileChange={setEditPhotoFile}
                   showControlLabel={false}
                   disabled={isSavingEdit}

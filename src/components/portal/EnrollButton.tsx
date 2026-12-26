@@ -13,7 +13,7 @@ export default function EnrollButton({ courseId, userId }: { courseId: string, u
 
   const handleEnroll = () => {
     if (!userId) {
-      router.push(`/register?callbackUrl=${encodeURIComponent(pathname)}`);
+      router.push(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
       return;
     }
 
@@ -57,12 +57,12 @@ export default function EnrollButton({ courseId, userId }: { courseId: string, u
         <AnimatePresence mode="wait">
           {!userId ? (
             <motion.div 
-              key="register"
+              key="signin"
               initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }}
               className="flex items-center gap-2"
             >
               <Lock size={12} className="text-gold/50" />
-              <span>Register to Access</span>
+              <span>Sign in to access</span>
               <ArrowRight size={12} className="opacity-40 group-hover:translate-x-1 transition-transform" />
             </motion.div>
           ) : isPending ? (
@@ -101,6 +101,11 @@ export default function EnrollButton({ courseId, userId }: { courseId: string, u
       {/* Decorative Border Glow (Desktop only) */}
       {!isPending && userId && (
         <div className="hidden md:block absolute -inset-[1px] bg-gold opacity-0 group-hover:opacity-20 blur-md rounded-3xl transition-opacity -z-10" />
+      )}
+      {!userId && (
+        <p className="mt-2 text-center text-xs text-slate-400">
+          Enrolment is managed by the British Academy.
+        </p>
       )}
     </motion.div>
   );

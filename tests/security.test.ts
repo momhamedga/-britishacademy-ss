@@ -575,6 +575,43 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
     assert.ok(authSrc.includes("recordDatabaseRateLimitFailure(`login:id:"));
     assert.ok(authSrc.includes("if (process.env.NODE_ENV === 'production') return true;"));
   });
+
+  it("routes all admin and student credential files through /api/credentials/file and guards shared blob deletion", async () => {
+    const { toAdminCredentialFileUrl } = await import("../src/lib/credential-file-url.ts");
+    const blobUrl = "https://abc123.private.blob.vercel-storage.com/certificates/sample.pdf";
+    assert.equal(
+      toAdminCredentialFileUrl(blobUrl),
+      `/api/credentials/file?url=${encodeURIComponent(blobUrl)}`
+    );
+    assert.equal(toAdminCredentialFileUrl("/logo.webp"), "/logo.webp");
+
+    const credActions = readFileSync(resolve("src/actions/credential-actions.ts"), "utf8");
+    const stuActions = readFileSync(resolve("src/actions/student-actions.ts"), "utf8");
+    const adminActions = readFileSync(resolve("src/actions/admin-actions.ts"), "utf8");
+    assert.ok(credActions.includes("SELECT 1 FROM public.courses WHERE certificate_template_url = "));
+    assert.ok(stuActions.includes("SELECT 1 FROM public.courses WHERE certificate_template_url = "));
+    assert.ok(adminActions.includes("access: 'private'"));
+
+    const credAdmin = readFileSync(resolve("src/components/admin/CredentialAdmin.tsx"), "utf8");
+    const stuAdmin = readFileSync(resolve("src/components/admin/StudentsAdmin.tsx"), "utf8");
+    const certsAction = readFileSync(resolve("src/actions/certificates.ts"), "utf8");
+    const memberPage = readFileSync(resolve("src/app/(portal)/dashboard/MembershipCard/page.tsx"), "utf8");
+    assert.ok(credAdmin.includes("toAdminCredentialFileUrl("));
+    assert.ok(stuAdmin.includes("toAdminCredentialFileUrl("));
+    assert.ok(certsAction.includes("buildSignedBlobUrl("));
+    assert.ok(memberPage.includes("buildSignedBlobUrl("));
+
+    const studyUi = readFileSync(resolve("src/components/StudyDashboardClient.tsx"), "utf8");
+    const certsUi = readFileSync(resolve("src/components/portal/CertificatesList.tsx"), "utf8");
+    assert.ok(!studyUi.includes("unlocked and ready for deployment"));
+    assert.ok(!studyUi.includes("Get Certificate"));
+    assert.ok(!certsUi.includes("automatic certification deployment"));
+
+    const enrollUi = readFileSync(resolve("src/components/portal/EnrollButton.tsx"), "utf8");
+    const deniedUi = readFileSync(resolve("src/components/course/AccessDeniedModal.tsx"), "utf8");
+    assert.ok(!enrollUi.includes("/register"));
+    assert.ok(!deniedUi.includes("/register"));
+  });
 });
 
 describe("Credentials: course links, revocation, and student ownership", () => {

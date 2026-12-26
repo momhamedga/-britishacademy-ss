@@ -6,6 +6,7 @@ import { del, put } from "@vercel/blob";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { hashPassword } from "@/lib/password";
+import { getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
 import {
   StudentCreateSchema,
   StudentEditSchema,
@@ -16,7 +17,19 @@ import {
 
 async function deleteBlobSafely(url: string): Promise<void> {
   try {
-    await del(url);
+    const refs = await sql`
+      SELECT 1 FROM public.certificates WHERE certificate_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.membership_cards WHERE photo_url = ${url} OR card_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.courses WHERE certificate_template_url = ${url} OR image_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.students WHERE photo_url = ${url}
+      LIMIT 1
+    `;
+    if (refs.length > 0) return;
+    const token = isPrivateVercelBlobUrl(url) ? getPrivateBlobToken() : process.env.BLOB_READ_WRITE_TOKEN;
+    await del(url, token ? { token } : undefined);
   } catch (err) {
     console.error("STUDENT_PHOTO_CLEANUP_FAILED", err);
   }
@@ -64,7 +77,7 @@ export async function createStudent(input: unknown) {
         const blob = await put(
           `students/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.photoFile,
-          { access: "private", contentType: parsed.data.photoFile.type }
+          { access: "private", contentType: parsed.data.photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         uploadedUrl = blob.url;
       } catch (uploadErr) {
@@ -165,7 +178,7 @@ export async function updateStudent(input: unknown) {
         const blob = await put(
           `students/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.photoFile,
-          { access: "private", contentType: parsed.data.photoFile.type }
+          { access: "private", contentType: parsed.data.photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         uploadedUrl = blob.url;
       } catch (uploadErr) {

@@ -1,6 +1,20 @@
 import { createHmac, timingSafeEqual } from "crypto";
+import { isVercelBlobUrl } from "./credential-file-url.ts";
 
 const DEFAULT_TTL_SECONDS = 300; // 5 minutes
+
+export function getPrivateBlobToken(): string | undefined {
+  return process.env.PRIVATE_BLOB_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN || undefined;
+}
+
+export function isPrivateVercelBlobUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && parsed.hostname.endsWith(".private.blob.vercel-storage.com");
+  } catch {
+    return false;
+  }
+}
 
 function getSigningSecret(): string {
   const secret = process.env.SESSION_SECRET;
@@ -11,13 +25,7 @@ function getSigningSecret(): string {
 }
 
 export function isAllowedVercelBlobUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== "https:") return false;
-    return parsed.hostname.endsWith(".blob.vercel-storage.com");
-  } catch {
-    return false;
-  }
+  return isVercelBlobUrl(value);
 }
 
 export function createSignedBlobToken(

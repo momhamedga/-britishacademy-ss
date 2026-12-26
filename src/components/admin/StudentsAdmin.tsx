@@ -11,6 +11,7 @@ import {
   updateStudent,
 } from "@/actions/student-actions";
 import { generateStudentId, type StudentEditEntry } from "@/lib/student-admin";
+import { toAdminCredentialFileUrl } from "@/lib/credential-file-url";
 import Badge from "./ui/Badge";
 import Button, { getButtonClasses } from "./ui/Button";
 import Card from "./ui/Card";
@@ -230,7 +231,7 @@ function StudentCard({
                   id={`edit-stu-photo-${student.id}`}
                   label="Replace photo"
                   urlValue=""
-                  previewSrc={student.photo_url || "/logo.webp"}
+                  previewSrc={toAdminCredentialFileUrl(student.photo_url) || "/logo.webp"}
                   selectedFileName={photoFile?.name ?? null}
                   accept="image/jpeg,image/png,image/webp"
                   showPreview={Boolean(photoFile || student.photo_url)}

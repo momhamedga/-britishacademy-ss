@@ -7,6 +7,7 @@ import { del, put } from "@vercel/blob";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders, peekDatabaseRateLimit, recordDatabaseRateLimitFailure } from "@/lib/rate-limit";
+import { getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
 import { headers } from "next/headers";
 import {
   CertificateEditSchema,
@@ -44,7 +45,19 @@ function isMissingColumn(error: unknown): boolean {
 
 async function deleteBlobSafely(url: string, logLabel: string): Promise<void> {
   try {
-    await del(url);
+    const refs = await sql`
+      SELECT 1 FROM public.certificates WHERE certificate_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.membership_cards WHERE photo_url = ${url} OR card_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.courses WHERE certificate_template_url = ${url} OR image_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.students WHERE photo_url = ${url}
+      LIMIT 1
+    `;
+    if (refs.length > 0) return;
+    const token = isPrivateVercelBlobUrl(url) ? getPrivateBlobToken() : process.env.BLOB_READ_WRITE_TOKEN;
+    await del(url, token ? { token } : undefined);
   } catch (error) {
     console.error(logLabel, error);
   }
@@ -155,7 +168,7 @@ export async function issueCertificate(input: unknown) {
         const blob = await put(
           `certificates/${Date.now()}-${randomBytes(8).toString("hex")}`,
           file,
-          { access: "private", contentType: file.type }
+          { access: "private", contentType: file.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         return blob.url;
       },
@@ -224,7 +237,7 @@ export async function updateCertificate(input: unknown) {
         const blob = await put(
           `certificates/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.certificateFile,
-          { access: "private", contentType: parsed.data.certificateFile.type }
+          { access: "private", contentType: parsed.data.certificateFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         uploadedUrl = blob.url;
       } catch (uploadError) {
@@ -365,7 +378,7 @@ export async function updateMembershipCard(input: unknown) {
         const photo = await put(
           `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.photoFile,
-          { access: "private", contentType: parsed.data.photoFile.type }
+          { access: "private", contentType: parsed.data.photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         uploadedUrl = photo.url;
       } catch (uploadError) {
@@ -516,7 +529,7 @@ export async function issueMembershipCard(input: unknown) {
         const photo = await put(
           `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
           photoFile,
-          { access: "private", contentType: photoFile.type }
+          { access: "private", contentType: photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         return photo.url;
       },
@@ -617,7 +630,7 @@ export async function replaceMembershipCardPhoto(input: unknown) {
           const photo = await put(
             `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
             parsed.data.photoFile,
-            { access: "private", contentType: parsed.data.photoFile.type }
+            { access: "private", contentType: parsed.data.photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
           );
           return photo.url;
         },

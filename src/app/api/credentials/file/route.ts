@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { get } from "@vercel/blob";
 import { isAdminAuthorized } from "@/lib/session";
-import { isAllowedVercelBlobUrl, verifySignedBlobToken } from "@/lib/private-blob";
+import {
+  getPrivateBlobToken,
+  isAllowedVercelBlobUrl,
+  isPrivateVercelBlobUrl,
+  verifySignedBlobToken,
+} from "@/lib/private-blob";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +35,13 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const result = await get(targetUrl, { access: "private", useCache: false });
+    const isPrivate = isPrivateVercelBlobUrl(targetUrl);
+    const blobToken = isPrivate ? getPrivateBlobToken() : process.env.BLOB_READ_WRITE_TOKEN;
+    const result = await get(targetUrl, {
+      access: isPrivate ? "private" : "public",
+      useCache: false,
+      ...(blobToken ? { token: blobToken } : {}),
+    });
     if (!result || result.statusCode !== 200 || !result.stream) {
       return NextResponse.json({ error: "File not found." }, { status: 404 });
     }
