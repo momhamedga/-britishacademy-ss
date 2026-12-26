@@ -135,13 +135,20 @@ export async function insertWithOptionalUpload<R extends { success: boolean }>(
     persist: (photoUrl: string | null) => Promise<R>;
     remove: (photoUrl: string) => Promise<void>;
   }
-): Promise<R | { success: false; error: "UPLOAD_FAILED" }> {
+): Promise<R | { success: false; error: "UPLOAD_FAILED" | "PRIVATE_BLOB_NOT_CONFIGURED" | "PUBLIC_BLOB_NOT_CONFIGURED" }> {
   let assetUrl: string | null = null;
   if (file) {
     try {
       assetUrl = await dependencies.upload(file);
     } catch (error) {
       console.error("CREDENTIAL_UPLOAD_FAILED", error);
+      const msg = error instanceof Error ? error.message : String(error ?? "");
+      if (msg.includes("private blob store not configured")) {
+        return { success: false, error: "PRIVATE_BLOB_NOT_CONFIGURED" };
+      }
+      if (msg.includes("public blob store not configured")) {
+        return { success: false, error: "PUBLIC_BLOB_NOT_CONFIGURED" };
+      }
       return { success: false, error: "UPLOAD_FAILED" };
     }
   }

@@ -130,6 +130,10 @@ function issueErrorMessage(error: string | undefined) {
       return "The selected student has not completed that course.";
     case "COURSE_NOT_FOUND":
       return "The selected course could not be found.";
+    case "PRIVATE_BLOB_NOT_CONFIGURED":
+      return "private blob store not configured";
+    case "PUBLIC_BLOB_NOT_CONFIGURED":
+      return "public blob store not configured";
     case "CERTIFICATE_UPLOAD_FAILED":
       return "The certificate file could not be uploaded to storage. Please try again.";
     case "CARD_PHOTO_UPLOAD_FAILED":

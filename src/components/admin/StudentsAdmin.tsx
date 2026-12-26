@@ -68,6 +68,10 @@ function mapStudentError(error: string | undefined, fieldMessage?: string): stri
       return "That email address is already registered to another student.";
     case "DUPLICATE_STUDENT":
       return "A student with that ID or email already exists.";
+    case "PRIVATE_BLOB_NOT_CONFIGURED":
+      return "private blob store not configured";
+    case "PUBLIC_BLOB_NOT_CONFIGURED":
+      return "public blob store not configured";
     case "STUDENT_PHOTO_UPLOAD_FAILED":
       return "The photo could not be uploaded. Please try again.";
     case "DATABASE_MIGRATION_MISSING":

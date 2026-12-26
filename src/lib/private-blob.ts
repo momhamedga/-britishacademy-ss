@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 
 const DEFAULT_TTL_SECONDS = 3600; // 1 hour
 
@@ -10,6 +10,21 @@ export function getPrivateBlobToken(): string {
   return token;
 }
 
+export function getPublicBlobToken(): string {
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!token) {
+    throw new Error("public blob store not configured");
+  }
+  return token;
+}
+
+export function classifyBlobConfigError(error: unknown): "PRIVATE_BLOB_NOT_CONFIGURED" | "PUBLIC_BLOB_NOT_CONFIGURED" | null {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (message.includes("private blob store not configured")) return "PRIVATE_BLOB_NOT_CONFIGURED";
+  if (message.includes("public blob store not configured")) return "PUBLIC_BLOB_NOT_CONFIGURED";
+  return null;
+}
+
 export function isPrivateVercelBlobUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
@@ -19,12 +34,16 @@ export function isPrivateVercelBlobUrl(value: string): boolean {
   }
 }
 
-function getSigningSecret(): string {
+/**
+ * Derives a fixed 32-byte HMAC signing key from SESSION_SECRET using SHA-256
+ * so secrets of any non-empty length work securely without silent failure.
+ */
+function getSigningKey(): Buffer {
   const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error("SESSION_SECRET is missing or too short for signing blob URLs.");
+  if (!secret) {
+    throw new Error("SESSION_SECRET is missing for signing blob URLs.");
   }
-  return secret;
+  return createHash("sha256").update(secret, "utf8").digest();
 }
 
 export function isAllowedVercelBlobUrl(value: string): boolean {
@@ -46,7 +65,7 @@ export function createSignedBlobToken(
   }
   const exp = Math.floor(Date.now() / 1000) + Math.max(1, Math.floor(ttlSeconds));
   const payload = Buffer.from(JSON.stringify({ url, exp }), "utf8").toString("base64url");
-  const sig = createHmac("sha256", getSigningSecret()).update(payload).digest("base64url");
+  const sig = createHmac("sha256", getSigningKey()).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
 
@@ -61,7 +80,7 @@ export function verifySignedBlobToken(
 
   let expectedSig: string;
   try {
-    expectedSig = createHmac("sha256", getSigningSecret()).update(payload).digest("base64url");
+    expectedSig = createHmac("sha256", getSigningKey()).update(payload).digest("base64url");
   } catch {
     return null;
   }
@@ -85,16 +104,17 @@ export function verifySignedBlobToken(
   }
 }
 
+/**
+ * Returns a short-lived signed proxy URL for any allowed Vercel Blob URL.
+ * Returns null only when no URL (or a non-Blob URL) is passed.
+ * Throws if signing fails (for example, missing SESSION_SECRET) so failures never hide silently.
+ */
 export function buildSignedBlobUrl(
   url: string | null | undefined,
   ttlSeconds: number = DEFAULT_TTL_SECONDS
 ): string | null {
   if (!url) return null;
   if (!isAllowedVercelBlobUrl(url)) return null;
-  try {
-    const token = createSignedBlobToken(url, ttlSeconds);
-    return `/api/credentials/file?token=${encodeURIComponent(token)}`;
-  } catch {
-    return null;
-  }
+  const token = createSignedBlobToken(url, ttlSeconds);
+  return `/api/credentials/file?token=${encodeURIComponent(token)}`;
 }

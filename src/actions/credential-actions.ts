@@ -7,7 +7,7 @@ import { del, put } from "@vercel/blob";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders, peekDatabaseRateLimit, recordDatabaseRateLimitFailure } from "@/lib/rate-limit";
-import { buildSignedBlobUrl, getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
+import { buildSignedBlobUrl, classifyBlobConfigError, getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
 import { headers } from "next/headers";
 import {
   CertificateEditSchema,
@@ -242,7 +242,7 @@ export async function updateCertificate(input: unknown) {
         uploadedUrl = blob.url;
       } catch (uploadError) {
         console.error("CERTIFICATE_UPLOAD_FAILED", uploadError);
-        return { success: false, error: "CERTIFICATE_UPLOAD_FAILED" };
+        return { success: false, error: classifyBlobConfigError(uploadError) ?? "CERTIFICATE_UPLOAD_FAILED" };
       }
     }
 
@@ -383,7 +383,7 @@ export async function updateMembershipCard(input: unknown) {
         uploadedUrl = photo.url;
       } catch (uploadError) {
         console.error("CARD_PHOTO_UPLOAD_FAILED", uploadError);
-        return { success: false, error: "CARD_PHOTO_UPLOAD_FAILED" };
+        return { success: false, error: classifyBlobConfigError(uploadError) ?? "CARD_PHOTO_UPLOAD_FAILED" };
       }
     }
 

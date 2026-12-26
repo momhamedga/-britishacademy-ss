@@ -4,7 +4,7 @@ import { sql } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import { isAdminAuthorized } from "@/lib/session";
-import { getPrivateBlobToken } from "@/lib/private-blob";
+import { classifyBlobConfigError, getPrivateBlobToken } from "@/lib/private-blob";
 
 export async function upsertCourse(formData: FormData) {
   if (!(await isAdminAuthorized())) return { error: "UNAUTHORIZED" };
@@ -249,7 +249,7 @@ export async function updateStudentMembershipCard(formData: FormData) {
         cardUrl = blob.url;
       } catch (uploadError) {
         console.error("🔴 Vercel Blob Membership Upload Failed:", uploadError);
-        return { success: false, error: "UPLOAD_BLOB_FAILED" };
+        return { success: false, error: classifyBlobConfigError(uploadError) ?? "UPLOAD_BLOB_FAILED" };
       }
     }
 

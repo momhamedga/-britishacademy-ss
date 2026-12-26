@@ -6,7 +6,7 @@ import { del, put } from "@vercel/blob";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { hashPassword } from "@/lib/password";
-import { getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
+import { classifyBlobConfigError, getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
 import {
   StudentCreateSchema,
   StudentEditSchema,
@@ -82,7 +82,7 @@ export async function createStudent(input: unknown) {
         uploadedUrl = blob.url;
       } catch (uploadErr) {
         console.error("STUDENT_PHOTO_UPLOAD_FAILED", uploadErr);
-        return { success: false as const, error: "STUDENT_PHOTO_UPLOAD_FAILED" };
+        return { success: false as const, error: classifyBlobConfigError(uploadErr) ?? "STUDENT_PHOTO_UPLOAD_FAILED" };
       }
     }
 
@@ -183,7 +183,7 @@ export async function updateStudent(input: unknown) {
         uploadedUrl = blob.url;
       } catch (uploadErr) {
         console.error("STUDENT_PHOTO_UPLOAD_FAILED", uploadErr);
-        return { success: false as const, error: "STUDENT_PHOTO_UPLOAD_FAILED" };
+        return { success: false as const, error: classifyBlobConfigError(uploadErr) ?? "STUDENT_PHOTO_UPLOAD_FAILED" };
       }
     }
 

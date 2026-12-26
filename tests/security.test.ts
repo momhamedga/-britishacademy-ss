@@ -538,16 +538,39 @@ describe("Fix 4: Rate limiting, spoof-resistant IP extraction, and secure cookie
     assert.ok(credentialActionsSrc.includes("photo_url = NULL"));
 
     const prevSecret = process.env.SESSION_SECRET;
-    process.env.SESSION_SECRET = "test-secret-key-at-least-16-chars";
+    process.env.SESSION_SECRET = "short";
     try {
-      const { createSignedBlobToken, verifySignedBlobToken, isAllowedVercelBlobUrl } = await import("../src/lib/private-blob.ts");
+      const {
+        createSignedBlobToken,
+        verifySignedBlobToken,
+        isAllowedVercelBlobUrl,
+        buildSignedBlobUrl,
+        getPrivateBlobToken,
+        getPublicBlobToken,
+      } = await import("../src/lib/private-blob.ts");
       const validUrl = "https://abc123.private.blob.vercel-storage.com/certificates/test.pdf";
       assert.equal(isAllowedVercelBlobUrl(validUrl), true);
       assert.equal(isAllowedVercelBlobUrl("https://evil.example.com/file.pdf"), false);
       const token = createSignedBlobToken(validUrl, 60);
       assert.deepEqual(verifySignedBlobToken(token), { url: validUrl });
+      assert.ok(buildSignedBlobUrl(validUrl)?.startsWith("/api/credentials/file?token="));
       assert.equal(verifySignedBlobToken(`${token}x`), null);
       assert.equal(verifySignedBlobToken(token, Math.floor(Date.now() / 1000) + 120), null);
+
+      delete process.env.SESSION_SECRET;
+      assert.throws(() => buildSignedBlobUrl(validUrl), /SESSION_SECRET/);
+
+      const prevPriv = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
+      const prevPub = process.env.BLOB_READ_WRITE_TOKEN;
+      delete process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
+      delete process.env.BLOB_READ_WRITE_TOKEN;
+      try {
+        assert.throws(() => getPrivateBlobToken(), /private blob store not configured/);
+        assert.throws(() => getPublicBlobToken(), /public blob store not configured/);
+      } finally {
+        if (prevPriv !== undefined) process.env.PRIVATE_BLOB_READ_WRITE_TOKEN = prevPriv;
+        if (prevPub !== undefined) process.env.BLOB_READ_WRITE_TOKEN = prevPub;
+      }
     } finally {
       if (prevSecret === undefined) delete process.env.SESSION_SECRET;
       else process.env.SESSION_SECRET = prevSecret;
