@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { Menu } from "lucide-react";
+import { Menu, LogOut } from "lucide-react";
 import { logoutAdmin } from "@/actions/portal-auth";
 import BrandLockup from "../ui/BrandLockup";
 import Button from "../ui/Button";
@@ -72,9 +72,11 @@ export default function TopBar({
         size="md"
         loading={isPending}
         onClick={handleSignOut}
-        className="shrink-0 px-3 md:px-4"
+        aria-label="Sign out"
+        className="shrink-0 px-2.5 md:px-4"
       >
-        Sign out
+        <LogOut className="h-4 w-4 md:hidden" aria-hidden="true" />
+        <span className="hidden md:inline">Sign out</span>
       </Button>
     </header>
   );

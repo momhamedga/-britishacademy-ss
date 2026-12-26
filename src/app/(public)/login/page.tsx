@@ -8,9 +8,24 @@ import Link from 'next/link';
 export default function PortalLoginPage() {
   const [state, formAction, isPending] = useActionState(loginToPortal, null);
   const [isDetected, setIsDetected] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ studentId?: string; accessCode?: string }>({});
 
   const handleIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setIsDetected(e.target.value.toUpperCase().startsWith('BA-'));
+    if (fieldErrors.studentId) setFieldErrors((prev) => ({ ...prev, studentId: undefined }));
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    const form = new FormData(e.currentTarget);
+    const idVal = String(form.get("studentId") ?? "").trim();
+    const codeVal = String(form.get("accessCode") ?? "").trim();
+    const next: { studentId?: string; accessCode?: string } = {};
+    if (!idVal) next.studentId = "Enter your student ID.";
+    if (!codeVal) next.accessCode = "Enter your access key.";
+    setFieldErrors(next);
+    if (Object.keys(next).length > 0) {
+      e.preventDefault();
+    }
   };
 
   return (
@@ -61,7 +76,7 @@ export default function PortalLoginPage() {
             </h1>
           </div>
 
-          <form action={formAction} className="space-y-4 md:space-y-5">
+          <form action={formAction} onSubmit={handleSubmit} noValidate className="space-y-4 md:space-y-5">
             
             {/* ID Input */}
             <div className="space-y-1.5">
@@ -75,14 +90,15 @@ export default function PortalLoginPage() {
               <div className="relative group/input">
                 <User className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors duration-300 ${isDetected ? 'text-gold' : 'text-white/20'}`} size={16} />
                 <input 
-                  required
                   name="studentId"
                   onChange={handleIdChange}
                   autoComplete="off"
+                  aria-invalid={Boolean(fieldErrors.studentId) || undefined}
                   className="w-full bg-white/2 border border-white/10 rounded-xl md:rounded-2xl pl-12 pr-6 py-4 md:py-5 text-white text-sm focus:border-gold/40 focus:bg-white/5 transition-all outline-none placeholder:text-white/10 uppercase font-black tracking-widest"
                   placeholder="BA-XXXX-XXX"
                 />
               </div>
+              {fieldErrors.studentId && <p role="alert" className="text-xs text-red-400 px-1">{fieldErrors.studentId}</p>}
             </div>
 
             {/* Password Input */}
@@ -91,13 +107,15 @@ export default function PortalLoginPage() {
               <div className="relative group/input">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within/input:text-gold transition-colors" size={16} />
                 <input 
-                  required
                   name="accessCode" 
                   type="password"
+                  onChange={() => { if (fieldErrors.accessCode) setFieldErrors((prev) => ({ ...prev, accessCode: undefined })); }}
+                  aria-invalid={Boolean(fieldErrors.accessCode) || undefined}
                   className="w-full bg-white/2 border border-white/10 rounded-xl md:rounded-2xl pl-12 pr-6 py-4 md:py-5 text-white text-sm focus:border-gold/40 focus:bg-white/5 transition-all outline-none placeholder:text-white/10 font-bold"
                   placeholder="••••••••••••"
                 />
               </div>
+              {fieldErrors.accessCode && <p role="alert" className="text-xs text-red-400 px-1">{fieldErrors.accessCode}</p>}
             </div>
 
             {/* Error Message */}

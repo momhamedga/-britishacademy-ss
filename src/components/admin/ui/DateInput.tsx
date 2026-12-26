@@ -180,10 +180,8 @@ const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function DateInpu
       emitChange(onChange, name, id, "");
       return;
     }
-    if (formatted.length === 10) {
-      const iso = ukToIso(formatted);
-      emitChange(onChange, name, id, iso ?? formatted);
-    }
+    const iso = formatted.length === 10 ? ukToIso(formatted) : null;
+    emitChange(onChange, name, id, iso ?? formatted);
   };
 
   const handleSelectDay = (day: number) => {

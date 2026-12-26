@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
-import Button from "@/components/admin/ui/Button";
+import VerifyForm from "@/components/verify/VerifyForm";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders } from "@/lib/rate-limit";
@@ -30,13 +30,13 @@ export async function generateMetadata({
   };
 }
 
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 function formatDateUtc(value: string | null | undefined): string {
   if (!value) return "Not recorded";
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
-  return `${String(d.getUTCDate()).padStart(2, "0")} ${MONTH_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
 }
 
 export default async function PublicVerifyPage({
@@ -157,50 +157,7 @@ export default async function PublicVerifyPage({
         </header>
 
         <section className="rounded-ba-md border border-ba-border bg-white p-6 shadow-ba-sm">
-          <form method="GET" action="/verify" noValidate className="flex flex-col gap-4">
-            <fieldset className="flex flex-wrap gap-3">
-              <legend className="mb-2 ba-label text-ba-text">Credential type</legend>
-              {[
-                { value: "all", label: "Any credential" },
-                { value: "certificate", label: "Certificate" },
-                { value: "membership-card", label: "Membership card" },
-              ].map((option) => (
-                <label
-                  key={option.value}
-                  className="inline-flex h-10 items-center gap-2 rounded-ba-sm border border-ba-border bg-white px-3 text-sm font-sans text-ba-text cursor-pointer has-[:checked]:border-ba-navy-800 has-[:checked]:bg-ba-gold-200 has-[:checked]:font-medium has-[:checked]:text-ba-navy-900 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ba-focus"
-                >
-                  <input
-                    type="radio"
-                    name="type"
-                    value={option.value}
-                    defaultChecked={lookupType === option.value}
-                    className="h-4 w-4 accent-ba-navy-800"
-                  />
-                  <span>{option.label}</span>
-                </label>
-              ))}
-            </fieldset>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="verify-code" className="ba-label text-ba-text">
-                Credential code
-              </label>
-              <input
-                id="verify-code"
-                name="code"
-                type="text"
-                required
-                maxLength={128}
-                defaultValue={normalizedInput}
-                placeholder="e.g. BA-CERT-XXXX"
-                className="h-10 rounded-ba-sm border border-ba-border bg-white px-3 text-sm font-sans text-ba-text placeholder:text-ba-text-faint hover:border-ba-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ba-focus focus-visible:border-ba-navy-800"
-              />
-            </div>
-
-            <Button type="submit" variant="primary" size="md" fullWidth>
-              Verify code
-            </Button>
-          </form>
+          <VerifyForm initialType={lookupType} initialCode={normalizedInput} />
         </section>
 
         {result.outcome === "locked_out" && (

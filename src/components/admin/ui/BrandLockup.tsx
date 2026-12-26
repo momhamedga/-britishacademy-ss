@@ -37,7 +37,7 @@ export default function BrandLockup({ variant = "sidebar" }: BrandLockupProps) {
           priority
           className="h-6 w-6 object-contain shrink-0"
         />
-        <span className="text-sm font-semibold leading-5 text-ba-text truncate">
+        <span className="text-sm font-semibold leading-5 text-ba-text whitespace-nowrap">
           British Academy
         </span>
       </div>

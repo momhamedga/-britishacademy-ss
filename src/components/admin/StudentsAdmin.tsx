@@ -331,7 +331,21 @@ export default function StudentsAdmin({
   const [institution, setInstitution] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [createErrors, setCreateErrors] = useState<Record<string, string>>({});
   const [createFeedback, setCreateFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
+
+  const validateCreateFields = () => {
+    const errors: Record<string, string> = {};
+    if (!name.trim()) errors.name = "Enter the student's name.";
+    else if (name.trim().length > 200) errors.name = "Name cannot exceed 200 characters.";
+    if (!studentId.trim()) errors.studentId = "Enter a student ID.";
+    else if (studentId.trim().length < 3 || studentId.trim().length > 64) errors.studentId = "Student ID must be between 3 and 64 characters.";
+    if (!email.trim()) errors.email = "Enter an email address.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Enter a valid email address.";
+    else if (email.trim().length > 200) errors.email = "Email cannot exceed 200 characters.";
+    if (institution.trim().length > 200) errors.institution = "Institution cannot exceed 200 characters.";
+    return errors;
+  };
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -400,6 +414,12 @@ export default function StudentsAdmin({
   const archivedStudents = filteredBySearch.filter((s) => Boolean(s.archived_at));
 
   const handleCreate = async () => {
+    const errors = validateCreateFields();
+    setCreateErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setCreateFeedback(null);
+      return;
+    }
     setIsCreating(true);
     setCreateFeedback(null);
     try {
@@ -441,22 +461,59 @@ export default function StudentsAdmin({
 
       <Card title="Create student">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <FormField id="create-student-name" label="Full name">
-            <Input id="create-student-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
+          <FormField id="create-student-name" label="Full name" error={createErrors.name}>
+            <Input
+              id="create-student-name"
+              value={name}
+              maxLength={200}
+              hasError={Boolean(createErrors.name)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (createErrors.name) setCreateErrors((prev) => ({ ...prev, name: "" }));
+              }}
+            />
           </FormField>
-          <FormField id="create-student-id" label="Student ID" hint="Format: BA-YYYY-XXXX. Editable before saving.">
+          <FormField id="create-student-id" label="Student ID" hint="Format: BA-YYYY-XXXX. Editable before saving." error={createErrors.studentId}>
             <div className="flex gap-2">
-              <Input id="create-student-id" value={studentId} maxLength={64} onChange={(e) => setStudentId(e.target.value.toUpperCase())} />
+              <Input
+                id="create-student-id"
+                value={studentId}
+                maxLength={64}
+                hasError={Boolean(createErrors.studentId)}
+                onChange={(e) => {
+                  setStudentId(e.target.value.toUpperCase());
+                  if (createErrors.studentId) setCreateErrors((prev) => ({ ...prev, studentId: "" }));
+                }}
+              />
               <Button variant="secondary" size="md" aria-label="Generate new student ID" onClick={() => setStudentId(generateStudentId())}>
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
           </FormField>
-          <FormField id="create-student-email" label="Email">
-            <Input id="create-student-email" type="email" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} />
+          <FormField id="create-student-email" label="Email" error={createErrors.email}>
+            <Input
+              id="create-student-email"
+              type="email"
+              value={email}
+              maxLength={200}
+              hasError={Boolean(createErrors.email)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (createErrors.email) setCreateErrors((prev) => ({ ...prev, email: "" }));
+              }}
+            />
           </FormField>
-          <FormField id="create-student-institution" label="Institution">
-            <Input id="create-student-institution" value={institution} maxLength={200} onChange={(e) => setInstitution(e.target.value)} />
+          <FormField id="create-student-institution" label="Institution" error={createErrors.institution}>
+            <Input
+              id="create-student-institution"
+              value={institution}
+              maxLength={200}
+              hasError={Boolean(createErrors.institution)}
+              onChange={(e) => {
+                setInstitution(e.target.value);
+                if (createErrors.institution) setCreateErrors((prev) => ({ ...prev, institution: "" }));
+              }}
+            />
           </FormField>
           <div className="md:col-span-2">
             <FormField id="create-student-photo-file" label="Photo" hint="Optional. JPG, PNG or WebP, up to 4 MB.">
@@ -494,7 +551,7 @@ export default function StudentsAdmin({
             <Button
               variant="primary"
               loading={isCreating}
-              disabled={isCreating || !name.trim() || !studentId.trim() || !email.trim()}
+              disabled={isCreating}
               onClick={() => { void handleCreate(); }}
             >
               {isCreating ? "Creating student…" : "Create student"}
