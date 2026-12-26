@@ -8,9 +8,9 @@ export default function CertificationsHero() {
     <PageHero
       icon={Target}
       eyebrow="Certifications"
-      title="Our Internationally"
-      highlight="Accredited Certifications"
-      description={`"Certificates recognized by leading global professional organizations"`}
+      title="Our Professional"
+      highlight="Certifications"
+      description="View and verify certificates issued by the British Academy."
     />
   );
 }

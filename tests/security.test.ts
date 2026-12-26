@@ -1493,7 +1493,7 @@ describe("Phase 2: Dead-end routes, assets, atomic save, and zod declaration", (
     const hubEnd = constantsSrc.indexOf("];", hubStart);
     const hubBlock = constantsSrc.slice(hubStart, hubEnd);
     assert.ok(hubBlock.includes("'/Membership'"));
-    assert.ok(hubBlock.includes("'/Instructors'"));
+    assert.ok(!hubBlock.includes("'/Instructors'"));
     assert.ok(hubBlock.includes("'/courses'"));
     assert.ok(hubBlock.includes("'/about'"));
     assert.ok(hubBlock.includes("'/certifications'"));
@@ -1524,8 +1524,8 @@ describe("Phase 2: Dead-end routes, assets, atomic save, and zod declaration", (
     assert.ok(hubSrc.includes('lessonsStatus !== "loaded"') && hubSrc.includes("disabled={isDisabled}"));
   });
 
-  it("places Instructors inside (public) layout and removes mismatched Dubai coordinates", () => {
-    assert.ok(existsSync(resolve("src/app/(public)/Instructors/page.tsx")));
+  it("removes invented /Instructors route and mismatched Dubai coordinates", () => {
+    assert.ok(!existsSync(resolve("src/app/(public)/Instructors/page.tsx")));
     assert.ok(!existsSync(resolve("src/app/Instructors/page.tsx")));
 
     const contactGridSrc = readFileSync(resolve("src/components/contact/ContactGrid.tsx"), "utf8");

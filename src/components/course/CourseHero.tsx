@@ -1,4 +1,4 @@
-import { Play, Star, Calendar, Users, BookOpen, CheckCircle2, ChevronRight, Share2, Heart } from "lucide-react";
+import { Play, Calendar, BookOpen, CheckCircle2, ChevronRight, Share2, Heart } from "lucide-react";
 import Image from "next/image";
 import { Course } from "@/types";
 import Link from "next/link";
@@ -69,32 +69,16 @@ export default function CourseHero({ course }: CourseHeroProps) {
                 ))}
               </h1>
 
-              <div className="flex items-center gap-6">
-                <div className="flex -space-x-2">
-                  {[1,2,3].map(i => (
-                    <div key={i} className="w-8 h-8 rounded-full border-2 border-navy bg-white/10 backdrop-blur-sm" />
-                  ))}
-                  <div className="w-8 h-8 rounded-full border-2 border-navy bg-gold flex items-center justify-center text-[8px] font-black text-navy">+82</div>
-                </div>
-                <div className="h-4 w-px bg-white/10" />
-                <div className="flex items-center gap-2">
-                   <Star size={14} className="text-gold fill-gold" />
-                   <span className="text-white font-black text-xs">4.9</span>
-                   <span className="text-white/20 text-[10px] uppercase font-bold tracking-widest">Expert Rating</span>
-                </div>
-              </div>
-
               <p className="text-white/50 text-xl md:text-3xl leading-snug max-w-3xl font-medium italic border-l-4 border-gold/40 pl-8 py-2">
                 {course.short_description || "Deploying next-gen tactical protocols for professional safety specialists."}
               </p>
             </div>
 
-            {/* 📊 High-Performance Stats Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 p-8 bg-white/2 border border-white/5 rounded-[2.5rem] backdrop-blur-3xl">
+            {/* 📊 Stats Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-8 bg-white/2 border border-white/5 rounded-[2.5rem] backdrop-blur-3xl">
               {[
                 { label: "Duration", val: course.duration, icon: Calendar },
-                { label: "Strength", val: "64kg Muscle Avg", icon: Users }, // لمسة شخصية لبايلوت
-                { label: "Accreditation", val: "Global SIA", icon: CheckCircle2 },
+                { label: "Level", val: course.level || "Professional", icon: CheckCircle2 },
                 { label: "Content", val: "Pro Units", icon: BookOpen },
               ].map((stat, idx) => (
                 <div key={idx} className="space-y-2">

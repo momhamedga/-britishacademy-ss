@@ -1,6 +1,6 @@
 import { HeroSlide, NavLink } from "@/types";
 import { Shield, HardHat, Flame, Award } from "lucide-react";
-import { Mail, Phone, MapPin, Clock, MessageSquare, Globe, ShieldAlert, Fingerprint, FlameKindling,ShieldCheck } from "lucide-react";
+import { Mail, Phone, MapPin, Clock, MessageSquare, Globe, Fingerprint, ShieldCheck } from "lucide-react";
 import { MEMBERSHIP_MISSION } from "./membership/membership-data";
 import { CERTIFICATE_OVERVIEW } from "./membership/certificate-data";
 
@@ -24,10 +24,9 @@ export const HERO_SLIDES: HeroSlide[] = [
   {
     id: "01",
     title: "Discover Our",
-    subtitle: "Accredited Training",
-    description: `Upskilling and career development are at your fingertips with the skills enhancement centre Integra Training Academy. Located conveniently in Wembley, we offer a range of high-quality training courses, from Traffic Marshal training to Door Supervisor training, designed to equip you with the knowledge and skills you need to succeed in today's job market.`,
-    accent: "In Wembley",
-    // تأكد من وجود الصور في مجلد public
+    subtitle: "Training Programmes",
+    description: "Explore structured training programmes designed to build practical knowledge and skills for security and safety roles.",
+    accent: "British Academy",
     image: "/hero-double-exposure-methodology.webp" 
   },
 {
@@ -52,7 +51,6 @@ export const HERO_SLIDES: HeroSlide[] = [
  */
 export const ACADEMY_HUB = [
   { title: 'Membership', href: '/Membership', image: '/images/hub/membership.jpg' },
-  { title: 'Instructors', href: '/Instructors', image: '/images/hub/instructors.jpg' },
   { title: 'Programs', href: '/courses', image: '/images/hub/programs.jpg' },
   { title: 'About Academy', href: '/about', image: '/images/hub/center.jpg' },
   { title: 'Certifications', href: '/certifications', image: '/images/hub/certificates.jpg' },
@@ -86,32 +84,14 @@ export const CATEGORIES = [
   { id: 'Emergency', label: 'Emergency Response', icon: Flame },
 ];
 
-export const INSTRUCTORS = [
-  {
-    id: 1,
-    name: "Dr. James Sterling",
-    role: "Chief Safety Strategist",
-    specialty: "Industrial Risk Management",
-    icon: ShieldAlert, // أيقونة حماية صناعية
-    experience: "15+ Years"
-  },
-  {
-    id: 2,
-    name: "Capt. Sarah Kovac",
-    role: "Security Operations Lead",
-    specialty: "Critical Infrastructure",
-    icon: Fingerprint, // أيقونة أمن وتحقق
-    experience: "12+ Years"
-  },
-  {
-    id: 3,
-    name: "Eng. Ahmed Mansour",
-    role: "Emergency Response Expert",
-    specialty: "Fire & Crisis Control",
-    icon: FlameKindling, // أيقونة استجابة للطوارئ
-    experience: "10+ Years"
-  }
-];
+export const INSTRUCTORS: {
+  id: number;
+  name: string;
+  role: string;
+  specialty: string;
+  icon: typeof ShieldCheck;
+  experience: string;
+}[] = [];
 
 
 
@@ -134,12 +114,7 @@ export const TABS_MEMBERSHIP = [
 ];
 
 // aboutState
-export const STATS = [
-  { label: 'Graduated Professionals', value: '1,000+', color: 'gold' },
-  { label: 'Partner Countries', value: '42', color: 'white' },
-  { label: 'Certified Courses', value: '120+', color: 'gold' },
-  { label: 'Global Experts', value: '85', color: 'white' },
-];
+export const STATS: { label: string; value: string; color: string }[] = [];
 
 
 /** * 5. Contact Hub Configuration 
@@ -251,45 +226,6 @@ export const FEATURE_POINTS = [
 
 import { TeamMember, Accreditation } from "@/types";
 
-export const LEADERSHIP_TEAM: TeamMember[] = [
-  {
-    id: "ahmad",
-    initials: "A.S.",
-    name: "Ahmad Al-Sayed",
-    role: "CEO",
-    description: "20 years of experience in security",
-    linkedin: "#",
-  },
-  {
-    id: "mohammad",
-    initials: "M.Z.",
-    name: "Mohammad Al-Zahrani",
-    role: "Academic Director",
-    description: "PhD in Security Management",
-    linkedin: "#",
-  },
-  {
-    id: "sarah",
-    initials: "S.A.",
-    name: "Sarah Al-Otaibi",
-    role: "CTO",
-    description: "EdTech Expert",
-    linkedin: "#",
-  },
-  {
-    id: "khalid",
-    initials: "K.S.",
-    name: "Khalid Al-Shammari",
-    role: "Partnerships Manager",
-    description: "International Relations",
-    linkedin: "#",
-  },
-];
+export const LEADERSHIP_TEAM: TeamMember[] = [];
 
-export const ACCREDITATIONS: Accreditation[] = [
-  { id: "asis", name: "ASIS", logo: "/logos/asis.png" },
-  { id: "isoa", name: "ISOA", logo: "/logos/isoa.png" },
-  { id: "ifpo", name: "IFPO", logo: "/logos/ifpo.png" },
-  { id: "cpp", name: "CPP", logo: "/logos/cpp.png" },
-  { id: "psp", name: "PSP", logo: "/logos/psp.png" },
-];
+export const ACCREDITATIONS: Accreditation[] = [];

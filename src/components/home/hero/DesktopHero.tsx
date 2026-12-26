@@ -2,13 +2,12 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "framer-motion";
-import { ArrowRight, Play, LayoutGrid, Sparkles } from "lucide-react";
+import { ArrowRight, Play, Sparkles } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { HERO_SLIDES } from "@/lib/constants";
 import NeuralField from "./NeuralField";
 import MagneticButton from "./MagneticButton";
-import AnimatedCounter from "./AnimatedCounter";
 import KineticLine from "@/components/shared/KineticHeading";
 
 const SLIDE_DURATION = 8000;
@@ -191,23 +190,6 @@ export default function DesktopHero() {
                   className="object-cover"
                 />
                 <div className="absolute inset-0 bg-linear-to-t from-navy/60 via-transparent to-transparent" />
-
-                {/* 🎖️ Animated Stats Widget مع عداد حي */}
-                <motion.div
-                  animate={{ y: [0, -10, 0] }}
-                  transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                  className="absolute bottom-6 left-6 right-6 bg-navy/80 backdrop-blur-2xl border border-white/10 p-4 rounded-2xl flex items-center gap-4 shadow-2xl"
-                >
-                  <div className="size-9 bg-gold rounded-lg flex items-center justify-center text-navy shrink-0 shadow-lg">
-                    <LayoutGrid size={18} />
-                  </div>
-                  <div>
-                    <p className="text-white/30 font-black uppercase text-[7px] tracking-widest">Active_Deployment</p>
-                    <p className="text-white font-black text-lg tabular-nums tracking-tighter leading-none">
-                      <AnimatedCounter value={1240} /> <span className="text-[9px] text-emerald-400 font-bold ml-1">+12%</span>
-                    </p>
-                  </div>
-                </motion.div>
 
                 {/* ✨ شارة عائمة إضافية */}
                 <motion.div

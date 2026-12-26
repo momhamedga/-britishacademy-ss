@@ -3,8 +3,8 @@ import ContactGrid from '@/components/contact/ContactGrid';
 import ContactForm from '@/components/contact/ContactForm';
 
 export const metadata = {
-  title: 'Contact Mission Control | IAHS Academy',
-  description: 'Connect with our strategic security experts in Dubai.',
+  title: 'Contact | British Academy',
+  description: 'Get in touch with the British Academy.',
 };
 
 export default function ContactPage() {

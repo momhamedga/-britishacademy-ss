@@ -1,11 +1,8 @@
 import AboutHero from "@/components/about/AboutHero";
-import AboutStats from "@/components/about/AboutStats";
-import AboutStory from "@/components/about/AboutStory";
-
 
 export const metadata = {
-  title: 'About IAHS | Leadership in Global Security',
-  description: 'Learn about the International Academy for Homeland Security and our mission to empower professionals worldwide.',
+  title: 'About British Academy',
+  description: 'Learn about the British Academy and our mission to support security and safety professionals.',
 };
 
 export default function AboutPage() {
@@ -17,8 +14,6 @@ export default function AboutPage() {
 
       <div className="relative z-10">
         <AboutHero />
-        <AboutStats />
-        <AboutStory />
       </div>
     </main>
   );

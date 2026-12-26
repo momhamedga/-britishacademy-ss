@@ -3,7 +3,6 @@ import { getLatestCourses } from "@/actions/academy-actions";
 import HeroSection from "@/components/home/HeroSection";
 import HomeCoursesPreview from "@/components/home/CoursePreview";
 import AcademyHub from "@/components/home/AcademyHub";
-import ClientReviews from "@/components/home/ClientReviews";
 import type { Course } from "@/types";
 
 export const metadata = {
@@ -41,11 +40,6 @@ export default async function HomePage() {
       {/* 2. سكشن الكورسات: هو اللي بياخد وقت Neon DB */}
       <Suspense fallback={<CoursesSkeleton />}>
         <CoursesWrapper coursesPromise={coursesPromise} />
-      </Suspense>
-
-      {/* 3. المراجعات: لا نريدها أن تعطل ظهور الكورسات، لذا نفصلها في Suspense مستقل */}
-      <Suspense fallback={<div className="h-96 animate-pulse" />}>
-        <ClientReviews />
       </Suspense>
 
       <div className="h-24" />
