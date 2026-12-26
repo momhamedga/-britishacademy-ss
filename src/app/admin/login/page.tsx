@@ -33,6 +33,10 @@ export default function AdminLogin() {
 
   const handleLogin = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!pass.trim()) {
+      setError("Enter your password.");
+      return;
+    }
     setError(null);
 
     startTransition(async () => {
@@ -69,7 +73,7 @@ export default function AdminLogin() {
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="flex flex-col gap-6">
+          <form onSubmit={handleLogin} noValidate className="flex flex-col gap-6">
             <FormField id="admin-password" label="Password" error={error}>
               <Input
                 id="admin-password"

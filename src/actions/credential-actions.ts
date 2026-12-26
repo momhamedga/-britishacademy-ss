@@ -7,6 +7,7 @@ import { del, put } from "@vercel/blob";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders, peekDatabaseRateLimit, recordDatabaseRateLimitFailure } from "@/lib/rate-limit";
+import { buildSignedBlobUrl, getPrivateBlobToken, isPrivateVercelBlobUrl } from "@/lib/private-blob";
 import { headers } from "next/headers";
 import {
   CertificateEditSchema,
@@ -44,7 +45,19 @@ function isMissingColumn(error: unknown): boolean {
 
 async function deleteBlobSafely(url: string, logLabel: string): Promise<void> {
   try {
-    await del(url);
+    const refs = await sql`
+      SELECT 1 FROM public.certificates WHERE certificate_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.membership_cards WHERE photo_url = ${url} OR card_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.courses WHERE certificate_template_url = ${url} OR image_url = ${url}
+      UNION ALL
+      SELECT 1 FROM public.students WHERE photo_url = ${url} OR membership_card_url = ${url}
+      LIMIT 1
+    `;
+    if (refs.length > 0) return;
+    const token = isPrivateVercelBlobUrl(url) ? getPrivateBlobToken() : process.env.BLOB_READ_WRITE_TOKEN;
+    await del(url, token ? { token } : undefined);
   } catch (error) {
     console.error(logLabel, error);
   }
@@ -155,7 +168,7 @@ export async function issueCertificate(input: unknown) {
         const blob = await put(
           `certificates/${Date.now()}-${randomBytes(8).toString("hex")}`,
           file,
-          { access: "public", contentType: file.type }
+          { access: "private", contentType: file.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         return blob.url;
       },
@@ -224,7 +237,7 @@ export async function updateCertificate(input: unknown) {
         const blob = await put(
           `certificates/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.certificateFile,
-          { access: "public", contentType: parsed.data.certificateFile.type }
+          { access: "private", contentType: parsed.data.certificateFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         uploadedUrl = blob.url;
       } catch (uploadError) {
@@ -365,7 +378,7 @@ export async function updateMembershipCard(input: unknown) {
         const photo = await put(
           `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
           parsed.data.photoFile,
-          { access: "public", contentType: parsed.data.photoFile.type }
+          { access: "private", contentType: parsed.data.photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         uploadedUrl = photo.url;
       } catch (uploadError) {
@@ -470,15 +483,25 @@ export async function revokeCertificate(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
+    const existing = await sql`
+      SELECT certificate_url FROM public.certificates
+      WHERE id = ${parsed.data.certificateId}
+      LIMIT 1
+    `;
+    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
+    const previousUrl = (existing[0]?.certificate_url as string | null) ?? null;
+
     const rows = await sql`
       UPDATE public.certificates
       SET revoked_at = COALESCE(revoked_at, NOW()),
           revoked_reason = ${parsed.data.reason ?? null},
+          certificate_url = NULL,
           updated_at = NOW()
       WHERE id = ${parsed.data.certificateId}
       RETURNING id::text AS id, revoked_at::text AS revoked_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    if (previousUrl) await deleteBlobSafely(previousUrl, "CERTIFICATE_FILE_CLEANUP_FAILED");
     revalidatePath("/admin/certificates");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/certificates");
@@ -506,7 +529,7 @@ export async function issueMembershipCard(input: unknown) {
         const photo = await put(
           `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
           photoFile,
-          { access: "public", contentType: photoFile.type }
+          { access: "private", contentType: photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
         );
         return photo.url;
       },
@@ -607,7 +630,7 @@ export async function replaceMembershipCardPhoto(input: unknown) {
           const photo = await put(
             `membership-cards/${Date.now()}-${randomBytes(8).toString("hex")}`,
             parsed.data.photoFile,
-            { access: "public", contentType: parsed.data.photoFile.type }
+            { access: "private", contentType: parsed.data.photoFile.type, ...(getPrivateBlobToken() ? { token: getPrivateBlobToken() } : {}) }
           );
           return photo.url;
         },
@@ -769,15 +792,25 @@ export async function revokeMembershipCard(input: unknown) {
   if (!parsed.success) return { success: false, error: "INVALID_INPUT" };
 
   try {
+    const existing = await sql`
+      SELECT photo_url FROM public.membership_cards
+      WHERE id = ${parsed.data.cardId}
+      LIMIT 1
+    `;
+    if (existing.length === 0) return { success: false, error: "NOT_FOUND" };
+    const previousPhotoUrl = (existing[0]?.photo_url as string | null) ?? null;
+
     const rows = await sql`
       UPDATE public.membership_cards
       SET revoked_at = COALESCE(revoked_at, NOW()),
           revoked_reason = ${parsed.data.reason ?? null},
+          photo_url = NULL,
           updated_at = NOW()
       WHERE id = ${parsed.data.cardId}
       RETURNING id::text AS id, revoked_at::text AS revoked_at
     `;
     if (rows.length === 0) return { success: false, error: "NOT_FOUND" };
+    if (previousPhotoUrl) await deleteBlobSafely(previousPhotoUrl, "MEMBERSHIP_CARD_PHOTO_CLEANUP_FAILED");
     revalidatePath("/admin/membership-cards");
     revalidatePath("/certifications");
     revalidatePath("/dashboard/MembershipCard");
@@ -829,7 +862,7 @@ export async function verifyCredentialAction(input: unknown) {
 
   try {
     const ip = getClientIpFromHeaders(await headers());
-    return await executeCredentialVerification(parsed.data.code, {
+    const verified = await executeCredentialVerification(parsed.data.code, {
       peekLimit: () => peekDatabaseRateLimit(
         `credential-verify:ip:${ip}`,
         10,
@@ -899,6 +932,12 @@ export async function verifyCredentialAction(input: unknown) {
         return (rows[0] as CredentialVerificationRecord | undefined) ?? null;
       },
     });
+    if (!verified.success) return verified;
+    return {
+      ...verified,
+      assetUrl: verified.assetUrl ? buildSignedBlobUrl(verified.assetUrl) : null,
+      photoUrl: verified.photoUrl ? buildSignedBlobUrl(verified.photoUrl) : null,
+    };
   } catch (error) {
     console.error("CREDENTIAL_VERIFY_FAILED", error);
     return { success: false as const, kind: "system-error" as const, message: "We're having a temporary problem on our side. Please try again." };

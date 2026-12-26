@@ -31,6 +31,7 @@ import ConfirmDialog from "./ui/ConfirmDialog";
 import StudentSearchResults from "./StudentSearchResults";
 import type { StudentSearchActionButtonProps } from "./StudentSearchResults";
 import { createCredentialPhotoRemoveHandler } from "@/lib/file-drop-control";
+import { toAdminCredentialFileUrl } from "@/lib/credential-file-url";
 import {
   CredentialStudentSearchController,
   clearCredentialStudentSearch,
@@ -105,7 +106,7 @@ function revokeErrorMessage(error: string | undefined) {
     case "INVALID_INPUT":
       return "The credential ID is invalid. Refresh the page and try again.";
     case "UNAUTHORIZED":
-      return "You are not authorized to revoke this credential.";
+      return "You are not authorised to revoke this credential.";
     case "NOT_FOUND":
       return "The credential was not found. Refresh the page and try again.";
     case "CODE_ALREADY_IN_USE":
@@ -149,7 +150,7 @@ function changeCodeErrorMessage(error: string | undefined) {
     case "INVALID_INPUT":
       return "Enter a code between 1 and 64 characters.";
     case "UNAUTHORIZED":
-      return "You are not authorized to change this code.";
+      return "You are not authorised to change this code.";
     case "NOT_FOUND":
       return "The credential was not found. Refresh the page and try again.";
     case "CODE_ALREADY_IN_USE":
@@ -215,7 +216,7 @@ function validateCertificateFields(fields: {
   if (fields.signatureName.length > 200) errors.signatureName = "Signature name cannot exceed 200 characters.";
   if (fields.certificateFile) {
     if (fields.certificateFile.size === 0 || fields.certificateFile.size > MAX_CREDENTIAL_FILE_BYTES || !ALLOWED_CERT_TYPES.includes(fields.certificateFile.type)) {
-      errors.certificateFile = "Choose a PDF, JPG, PNG, or WebP file no larger than 4 MB.";
+      errors.certificateFile = "Choose a PDF, JPG, PNG or WebP file no larger than 4 MB.";
     }
   }
   if (fields.codeMode === "custom") {
@@ -245,11 +246,11 @@ function validateMembershipCardFields(fields: {
     else if (fields.holderName.trim().length > 200) errors.holderName = "Holder name cannot exceed 200 characters.";
   }
   if (fields.holderInstitution.length > 200) errors.holderInstitution = "Institution cannot exceed 200 characters.";
-  if (fields.memberSince && !ISO_DATE_RE.test(fields.memberSince)) errors.memberSince = "Enter a valid date (YYYY-MM-DD).";
-  if (fields.validityEnd && !ISO_DATE_RE.test(fields.validityEnd)) errors.validityEnd = "Enter a valid date (YYYY-MM-DD).";
+  if (fields.memberSince && !ISO_DATE_RE.test(fields.memberSince)) errors.memberSince = "Enter a valid date (dd/mm/yyyy).";
+  if (fields.validityEnd && !ISO_DATE_RE.test(fields.validityEnd)) errors.validityEnd = "Enter a valid date (dd/mm/yyyy).";
   if (fields.photoFile) {
     if (fields.photoFile.size === 0 || fields.photoFile.size > MAX_CREDENTIAL_FILE_BYTES || !ALLOWED_PHOTO_TYPES.includes(fields.photoFile.type)) {
-      errors.photoFile = "Choose a JPG, PNG, or WebP photo no larger than 4 MB.";
+      errors.photoFile = "Choose a JPG, PNG or WebP photo no larger than 4 MB.";
     }
   }
   if (fields.codeMode === "custom") {
@@ -551,7 +552,7 @@ function PhotoUploadControl({
       showPreview={Boolean(file || photoUrl)}
       showLabel={showControlLabel}
       showUrlInput={false}
-      chooseLabel="Choose photo"
+      chooseLabel="Choose file"
       disabled={disabled}
       onUrlChange={() => {}}
       onFileSelect={selectFile}
@@ -566,10 +567,14 @@ function PhotoUploadControl({
 
 function formatDateOnly(value: string | Date | null | undefined): string {
   if (!value) return "";
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? "" : value.toISOString().slice(0, 10);
-  }
-  return String(value).slice(0, 10);
+  const iso =
+    value instanceof Date
+      ? Number.isNaN(value.getTime())
+        ? ""
+        : value.toISOString().slice(0, 10)
+      : String(value).slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
 }
 
 function getDisabledIssueReason(errors: Record<string, string>): string | null {
@@ -838,7 +843,7 @@ function CertificateRow({
         <p className="text-sm text-ba-text-muted">
           {certificate.certificate_url ? (
             <a
-              href={certificate.certificate_url}
+              href={toAdminCredentialFileUrl(certificate.certificate_url) || "#"}
               target="_blank"
               rel="noopener noreferrer"
               className="underline text-ba-navy-800 hover:text-ba-navy-700"
@@ -894,7 +899,7 @@ function CertificateRow({
               <Input id={`edit-cert-trainer-${certificate.id}`} value={editTrainer} maxLength={200} onChange={(event) => setEditTrainer(event.target.value)} />
             </FormField>
             <FormField id={`edit-cert-hours-${certificate.id}`} label="Hours" error={editHours ? validateHours(editHours) : null}>
-              <Input id={`edit-cert-hours-${certificate.id}`} type="number" min="0.01" max="1000" step="0.01" value={editHours} onChange={(event) => setEditHours(event.target.value)} />
+              <Input id={`edit-cert-hours-${certificate.id}`} type="text" inputMode="decimal" value={editHours} onChange={(event) => setEditHours(event.target.value)} hasError={Boolean(editHours && validateHours(editHours))} />
             </FormField>
             <FormField id={`edit-cert-result-${certificate.id}`} label="Result">
               <Input id={`edit-cert-result-${certificate.id}`} value={editResult} maxLength={200} onChange={(event) => setEditResult(event.target.value)} />
@@ -906,12 +911,12 @@ function CertificateRow({
               <Input id={`edit-cert-sig-${certificate.id}`} value={editSignature} maxLength={200} onChange={(event) => setEditSignature(event.target.value)} />
             </FormField>
             <div className="md:col-span-2">
-              <FormField id={`edit-cert-file-${certificate.id}-file`} label="Replace certificate file" hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB.">
+              <FormField id={`edit-cert-file-${certificate.id}-file`} label="Replace certificate file" hint="Optional. PDF, JPG, PNG or WebP, up to 4 MB.">
                 <FileDrop
                   id={`edit-cert-file-${certificate.id}`}
                   label="Replace certificate file"
                   urlValue=""
-                  previewSrc={certificate.certificate_url || "/logo.webp"}
+                  previewSrc={toAdminCredentialFileUrl(certificate.certificate_url) || "/logo.webp"}
                   selectedFileName={editFile?.name ?? null}
                   accept="application/pdf,image/jpeg,image/png,image/webp"
                   showPreview={false}
@@ -1098,7 +1103,14 @@ function MembershipCardRow({
   const [editValidityEnd, setEditValidityEnd] = useState(card.validity_end ? String(card.validity_end).slice(0, 10) : "");
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
 
+  const editMemberSinceError = editMemberSince && !ISO_DATE_RE.test(editMemberSince) ? "Enter a valid date (dd/mm/yyyy)." : null;
+  const editValidityEndError = editValidityEnd && !ISO_DATE_RE.test(editValidityEnd) ? "Enter a valid date (dd/mm/yyyy)." : null;
+
   const saveEdit = async () => {
+    if (editMemberSinceError || editValidityEndError) {
+      setEditError(editMemberSinceError || editValidityEndError || "Enter a valid date (dd/mm/yyyy).");
+      return;
+    }
     setIsSavingEdit(true);
     setEditError("");
     setRowStatus({ kind: "pending", message: "Saving changes — please wait…" });
@@ -1242,7 +1254,7 @@ function MembershipCardRow({
   return (
     <Card
       title={card.student_name}
-      description={`${card.card_code} — ${card.validity_end ? `Valid until ${formatDateOnly(card.validity_end)}` : "No expiry"}`}
+      description={`${card.card_code} — ${card.validity_end ? `Valid until ${formatDateOnly(card.validity_end)}` : "No expiry date"}`}
       action={card.archived_at ? <Badge variant="warning">Archived</Badge> : card.revoked_at ? <Badge variant="danger">Revoked</Badge> : undefined}
     >
       <div className="mt-2 grid gap-2">
@@ -1275,7 +1287,7 @@ function MembershipCardRow({
           <PhotoUploadControl
             id={`card-photo-${card.id}`}
             file={photoFile}
-            photoUrl={card.photo_url}
+            photoUrl={toAdminCredentialFileUrl(card.photo_url)}
             onFileChange={setPhotoFile}
             onRemoveCurrentPhoto={() => { void removePhoto(); }}
             disabled={isSavingPhoto || isRemovingPhoto}
@@ -1297,18 +1309,18 @@ function MembershipCardRow({
             <FormField id={`edit-card-prog-${card.id}`} label="Programme">
               <Input id={`edit-card-prog-${card.id}`} value={editProgramme} maxLength={200} onChange={(event) => setEditProgramme(event.target.value)} placeholder="e.g. Door Supervisor" />
             </FormField>
-            <FormField id={`edit-card-since-${card.id}`} label="Member since">
-              <Input id={`edit-card-since-${card.id}`} type="date" value={editMemberSince} onChange={(event) => setEditMemberSince(event.target.value)} />
+            <FormField id={`edit-card-since-${card.id}`} label="Member since" error={editMemberSinceError}>
+              <Input id={`edit-card-since-${card.id}`} type="date" value={editMemberSince} hasError={Boolean(editMemberSinceError)} onChange={(event) => setEditMemberSince(event.target.value)} />
             </FormField>
-            <FormField id={`edit-card-expiry-${card.id}`} label="Expiry date">
-              <Input id={`edit-card-expiry-${card.id}`} type="date" value={editValidityEnd} onChange={(event) => setEditValidityEnd(event.target.value)} />
+            <FormField id={`edit-card-expiry-${card.id}`} label="Expiry date" error={editValidityEndError}>
+              <Input id={`edit-card-expiry-${card.id}`} type="date" value={editValidityEnd} hasError={Boolean(editValidityEndError)} onChange={(event) => setEditValidityEnd(event.target.value)} />
             </FormField>
             <div className="md:col-span-2">
-              <FormField id={`edit-card-photo-${card.id}-file`} label="Replace member photo" hint="Optional. JPG, PNG, or WebP, up to 4 MB.">
+              <FormField id={`edit-card-photo-${card.id}-file`} label="Replace member photo" hint="Optional. JPG, PNG or WebP, up to 4 MB.">
                 <PhotoUploadControl
                   id={`edit-card-photo-${card.id}`}
                   file={editPhotoFile}
-                  photoUrl={card.photo_url}
+                  photoUrl={toAdminCredentialFileUrl(card.photo_url)}
                   onFileChange={setEditPhotoFile}
                   showControlLabel={false}
                   disabled={isSavingEdit}
@@ -1523,7 +1535,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
 
   return (
     <div>
-      <PageHeader title="Certificates" description="Issue and revoke student certificates." />
+      <PageHeader title="Certificates" description="Issue, edit, archive and revoke certificates." />
       <Card title="Issue certificate">
         <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
           <div className="min-w-0 md:col-span-2">
@@ -1601,7 +1613,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
           </div>
           <div className="min-w-0">
             <FormField id="certificate-hours" label="Hours" error={visibleError("hours")}>
-              <Input id="certificate-hours" type="number" min="0.01" max="1000" step="0.01" value={hours} onChange={(event) => setHours(event.target.value)} hasError={Boolean(visibleError("hours"))} />
+              <Input id="certificate-hours" type="text" inputMode="decimal" value={hours} onChange={(event) => setHours(event.target.value)} hasError={Boolean(visibleError("hours"))} />
             </FormField>
           </div>
           <div className="min-w-0">
@@ -1623,7 +1635,7 @@ export function CertificatesAdmin({ courses, certificates }: { courses: CourseOp
             <FormField
               id="certificate-file-file"
               label="Certificate file"
-              hint="Optional. PDF, JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+              hint="Optional. PDF, JPG, PNG or WebP, up to 4 MB."
               error={visibleError("certificateFile")}
             >
               <FileDrop
@@ -1808,7 +1820,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
 
   return (
     <div>
-      <PageHeader title="Membership Cards" description="Issue and revoke membership cards." />
+      <PageHeader title="Membership cards" description="Issue, edit, archive and revoke membership cards." />
       <Card title="Issue membership card">
         <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
           <div className="min-w-0 md:col-span-2">
@@ -1863,7 +1875,7 @@ export function MembershipCardsAdmin({ cards }: { cards: CardOption[] }) {
             <FormField
               id="card-member-photo-file"
               label="Member photo"
-              hint="Optional. JPG, PNG, or WebP, up to 4 MB. Drop a file here or choose one."
+              hint="Optional. JPG, PNG or WebP, up to 4 MB."
               error={visibleError("photoFile")}
             >
               <PhotoUploadControl

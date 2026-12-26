@@ -31,11 +31,12 @@ export default async function AdminDashboard() {
         description="Manage the academy's courses, certificates and membership cards."
       />
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 items-stretch">
         <Card
           title="Courses"
-          description="Create, edit and publish course content."
-          action={
+          description="Create, edit and publish courses."
+          className="h-full"
+          footer={
             <Link
               href="/admin/courses"
               className={getButtonClasses({ variant: "primary", size: "md" })}
@@ -47,7 +48,8 @@ export default async function AdminDashboard() {
         <Card
           title={`${certificateCount} Certificates`}
           description="Issue, edit and archive certificates."
-          action={
+          className="h-full"
+          footer={
             <Link
               href="/admin/certificates"
               className={getButtonClasses({ variant: "primary", size: "md" })}
@@ -57,9 +59,10 @@ export default async function AdminDashboard() {
           }
         />
         <Card
-          title={`${cardCount} Membership Cards`}
+          title={`${cardCount} Membership cards`}
           description="Issue, edit and archive membership cards."
-          action={
+          className="h-full"
+          footer={
             <Link
               href="/admin/membership-cards"
               className={getButtonClasses({ variant: "primary", size: "md" })}

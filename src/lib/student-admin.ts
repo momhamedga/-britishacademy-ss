@@ -7,7 +7,7 @@ const StudentPhotoSchema = z.custom<File>((value) => {
     value.size <= 4 * 1024 * 1024 &&
     ["image/jpeg", "image/png", "image/webp"].includes(value.type)
   );
-}, "Choose a JPG, PNG, or WebP photo no larger than 4 MB.").nullable().optional();
+}, "Choose a JPG, PNG or WebP photo no larger than 4 MB.").nullable().optional();
 
 export const StudentCreateSchema = z.object({
   name: z.string().trim().min(1, "Enter the student's name.").max(200),

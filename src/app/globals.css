@@ -40,23 +40,23 @@
   --ba-navy-900: oklch(20% 0.06 260);
   --ba-navy-800: oklch(25% 0.08 260);
   --ba-navy-700: oklch(32% 0.07 260);
-  --ba-gold-600: oklch(66% 0.14 78);
+  --ba-gold-600: oklch(50% 0.14 78);
   --ba-gold-500: oklch(75% 0.15 85);
   --ba-gold-200: oklch(92% 0.06 90);
-  /* neutrals */
-  --ba-surface: oklch(99% 0.003 260);
-  --ba-surface-2: oklch(97% 0.005 260);
-  --ba-surface-3: oklch(94% 0.007 260);
-  --ba-border: oklch(90% 0.008 260);
-  --ba-border-strong: oklch(84% 0.01 260);
+  /* neutrals (warm cream canvas from logo palette) */
+  --ba-surface: oklch(97.5% 0.012 88);
+  --ba-surface-2: oklch(95.5% 0.010 88);
+  --ba-surface-3: oklch(93% 0.010 88);
+  --ba-border: oklch(88% 0.012 88);
+  --ba-border-strong: oklch(82% 0.015 88);
   --ba-text: oklch(24% 0.02 260);
-  --ba-text-muted: oklch(52% 0.02 260);
-  --ba-text-faint: oklch(66% 0.015 260);
-  /* status */
-  --ba-success: oklch(58% 0.13 155);
-  --ba-warning: oklch(72% 0.14 75);
-  --ba-danger: oklch(55% 0.19 25);
-  --ba-info: oklch(58% 0.11 250);
+  --ba-text-muted: oklch(46% 0.02 260);
+  --ba-text-faint: oklch(55% 0.015 260);
+  /* status (WCAG AA >= 4.5:1 on white and surface-2) */
+  --ba-success: oklch(48% 0.13 155);
+  --ba-warning: oklch(48% 0.14 70);
+  --ba-danger: oklch(52% 0.19 25);
+  --ba-info: oklch(48% 0.12 250);
   /* focus */
   --ba-focus: oklch(75% 0.15 85);
 
@@ -188,7 +188,7 @@ html[data-scroll-behavior="smooth"] {
 /* 4. Admin Design System Components */
 @layer components {
   .ba-admin {
-    font-family: var(--font-admin), system-ui, sans-serif;
+    font-family: var(--font-inter), system-ui, sans-serif;
     color: var(--ba-text);
     background-color: var(--ba-surface);
     font-size: 14px;
@@ -199,7 +199,7 @@ html[data-scroll-behavior="smooth"] {
   .ba-admin h2,
   .ba-admin h3,
   .ba-admin h4 {
-    font-family: var(--font-admin), system-ui, sans-serif;
+    font-family: var(--font-serif), Georgia, serif;
     font-style: normal;
     text-transform: none;
     letter-spacing: normal;
@@ -211,7 +211,7 @@ html[data-scroll-behavior="smooth"] {
   }
 
   .ba-display {
-    font-family: var(--font-admin), system-ui, sans-serif;
+    font-family: var(--font-serif), Georgia, serif;
     font-size: 32px;
     line-height: 40px;
     font-weight: 700;
@@ -221,7 +221,7 @@ html[data-scroll-behavior="smooth"] {
   }
 
   .ba-h1 {
-    font-family: var(--font-admin), system-ui, sans-serif;
+    font-family: var(--font-serif), Georgia, serif;
     font-size: 24px;
     line-height: 32px;
     font-weight: 700;
@@ -231,7 +231,7 @@ html[data-scroll-behavior="smooth"] {
   }
 
   .ba-title {
-    font-family: var(--font-admin), system-ui, sans-serif;
+    font-family: var(--font-serif), Georgia, serif;
     font-size: 16px;
     line-height: 24px;
     font-weight: 600;
@@ -248,7 +248,7 @@ html[data-scroll-behavior="smooth"] {
   }
 
   .ba-body {
-    font-family: var(--font-admin), system-ui, sans-serif;
+    font-family: var(--font-inter), system-ui, sans-serif;
     font-size: 14px;
     line-height: 20px;
     font-weight: 400;

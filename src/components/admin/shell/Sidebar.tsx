@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, BookOpen, LayoutDashboard, Award, CreditCard, Users, X } from "lucide-react";
 import BrandLockup from "../ui/BrandLockup";
+import Button from "../ui/Button";
 import {
   backdropVariants,
   sidebarDrawerReducedVariants,
@@ -26,7 +27,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "courses", label: "Courses", href: "/admin/courses", icon: BookOpen },
   { id: "students", label: "Students", href: "/admin/students", icon: Users },
   { id: "certificates", label: "Certificates", href: "/admin/certificates", icon: Award },
-  { id: "membership-cards", label: "Membership Cards", href: "/admin/membership-cards", icon: CreditCard },
+  { id: "membership-cards", label: "Membership cards", href: "/admin/membership-cards", icon: CreditCard },
 ];
 
 export interface SidebarProps {
@@ -58,14 +59,16 @@ function SidebarContent({
           <BrandLockup variant="sidebar" />
         </Link>
         {showCloseButton && onClose ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="md"
             onClick={onClose}
             aria-label="Close navigation"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-ba-sm text-white hover:bg-ba-navy-700 cursor-pointer"
+            className="text-white hover:bg-ba-navy-700 px-2"
           >
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         ) : null}
       </div>
 

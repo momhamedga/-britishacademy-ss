@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import { isAdminAuthorized } from "@/lib/session";
+import { getPrivateBlobToken } from "@/lib/private-blob";
 
 export async function upsertCourse(formData: FormData) {
   if (!(await isAdminAuthorized())) return { error: "UNAUTHORIZED" };
@@ -240,10 +241,12 @@ export async function updateStudentMembershipCard(formData: FormData) {
     // 🎯 تفعيل التكتيك النووي: الرفع الفعلي لـ Vercel Blob إذا وجد ملف مرفوع
     if (cardFile && cardFile.size > 0) {
       try {
+        const privateToken = getPrivateBlobToken();
         const blob = await put(`membership-cards/${Date.now()}-${cardFile.name}`, cardFile, { 
-          access: 'public' 
+          access: 'private',
+          ...(privateToken ? { token: privateToken } : {}),
         });
-        cardUrl = blob.url; // حقن الرابط الراجع من فيرسيل فورا
+        cardUrl = blob.url;
       } catch (uploadError) {
         console.error("🔴 Vercel Blob Membership Upload Failed:", uploadError);
         return { success: false, error: "UPLOAD_BLOB_FAILED" };
