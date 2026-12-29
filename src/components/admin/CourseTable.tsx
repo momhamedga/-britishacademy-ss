@@ -33,11 +33,7 @@ function reducer(state: TableState, action: TableAction): TableState {
   }
 }
 
-function formatPriceAed(price: number): string {
-  const numeric = Number.isFinite(Number(price)) ? Number(price) : 0;
-  if (numeric === 0) return "Free";
-  return `AED ${numeric.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
-}
+import { formatPrice } from "@/lib/format-price";
 
 function mapDeleteError(code?: string): string {
   if (code === "UNAUTHORIZED") {
@@ -297,7 +293,7 @@ export default function CourseTable({
                         {course.level}
                       </td>
                       <td className="px-4 py-3 ba-body ba-tabular text-ba-text whitespace-nowrap">
-                        {formatPriceAed(course.price)}
+                        {formatPrice(course.price)}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
@@ -382,7 +378,7 @@ export default function CourseTable({
                     <div>
                       <dt className="ba-label text-ba-text-muted">Price</dt>
                       <dd className="ba-body ba-tabular text-ba-text">
-                        {formatPriceAed(course.price)}
+                        {formatPrice(course.price)}
                       </dd>
                     </div>
                   </dl>

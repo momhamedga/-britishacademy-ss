@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Clock, Users, ArrowUpRight, Zap } from 'lucide-react';
 import type { Course } from '@/types';
+import { formatPrice } from '@/lib/format-price';
 
 const LEVEL_CONFIG: Record<string, string> = {
   advanced: 'text-red-600 bg-red-50/80 border-red-100',
@@ -69,7 +70,7 @@ export default function CourseCard({ course, isListView = false }: { course: Cou
           <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-1">
              <div className="bg-slate-900/90 backdrop-blur-md px-2 py-0.5 rounded-md shadow flex items-center gap-1 border border-white/10">
                <Zap size={8} className="text-gold" fill="currentColor" />
-               <span className="text-gold font-black text-[10px] font-mono">£{course.price}</span>
+               <span className="text-gold font-black text-[10px] font-mono">{formatPrice(course.price)}</span>
              </div>
           </div>
         </div>

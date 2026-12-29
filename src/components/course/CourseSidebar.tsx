@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { checkStudentVectorProgress } from "@/actions/academy-actions";
 import type { Course } from "@/types";
+import { formatPrice } from "@/lib/format-price";
 
 interface CourseStats {
   enrolledCount: number;
@@ -126,7 +127,7 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
                 <div className="w-1.5 h-1.5 rounded-full bg-gold animate-ping" />
                 <p className="text-[9px] text-gold font-black uppercase tracking-[0.2em] italic">Access Fee</p>
               </div>
-              <h3 className="text-5xl font-black text-white italic tracking-tighter">£{course.price}</h3>
+              <h3 className="text-5xl font-black text-white italic tracking-tighter">{formatPrice(course.price)}</h3>
             </div>
             <div className="bg-navy border border-white/10 p-2 rounded-xl">
                <Lock size={16} className="text-gold/40" />
@@ -186,9 +187,8 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
               </div>
               
               <div className="flex items-start gap-0.5">
-                <span className="text-[10px] font-black text-gold mt-1">£</span>
                 <p className="text-3xl font-[900] text-white italic leading-none tracking-tighter">
-                  {course.price}
+                  {formatPrice(course.price)}
                 </p>
               </div>
             </div>
