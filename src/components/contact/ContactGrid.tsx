@@ -2,8 +2,8 @@
 
 import { useSyncExternalStore } from 'react';
 import { motion } from 'framer-motion';
-import { CONTACT_CONFIG, CONTACT_INFO_CARDS } from '@/lib/constants';
-import { ChevronRight, Share2, Twitter, Instagram, Linkedin, Github, Shield, MapPin } from 'lucide-react';
+import { CONTACT_INFO_CARDS } from '@/lib/constants';
+import { ChevronRight, Share2, Twitter, Instagram, Linkedin, Github, Shield } from 'lucide-react';
 import Link from 'next/link';
 import { useMediaQuery } from "@/hooks/use-media-query";
 
@@ -42,18 +42,7 @@ function DesktopBentoLayout() {
         </h2>
       </motion.div>
 
-      {/* 2. Static Headquarters Address Card */}
-      <motion.div className="p-8 rounded-[2.5rem] bg-white border border-navy/10 shadow-xl flex items-start gap-5">
-        <div className="size-12 rounded-xl bg-navy text-gold flex items-center justify-center shrink-0">
-          <MapPin size={22} />
-        </div>
-        <div className="space-y-1">
-          <span className="text-[8px] font-black text-mediumBlue uppercase tracking-[0.25em] block">Headquarters</span>
-          <p className="text-sm font-bold text-navy leading-relaxed">{CONTACT_CONFIG.address}</p>
-        </div>
-      </motion.div>
-
-      {/* 3. Contact Info Cards */}
+      {/* 2. Contact Info Cards */}
       <div className="space-y-3">
         {CONTACT_INFO_CARDS.map((card) => (
           <motion.div
@@ -67,6 +56,9 @@ function DesktopBentoLayout() {
             <div className="min-w-0">
               <p className="text-[7px] font-black text-mediumBlue uppercase tracking-[0.2em] truncate">{card.label}</p>
               <p className="text-sm font-bold text-navy truncate tracking-tight">{card.value}</p>
+              {card.detail && (
+                <p className="text-xs text-navy/60 mt-0.5">{card.detail}</p>
+              )}
             </div>
           </motion.div>
         ))}
@@ -120,18 +112,7 @@ function MobileNativeLayout() {
         <p className="text-[10px] font-medium text-navy/40 mt-4 uppercase tracking-[0.3em]">Ready for secure synchronization</p>
       </motion.div>
 
-      {/* 3. Static Headquarters Address Card */}
-      <div className="p-8 rounded-[2.5rem] bg-white border-4 border-white shadow-xl flex items-start gap-4">
-        <div className="size-12 rounded-2xl bg-navy text-gold flex items-center justify-center shrink-0">
-          <MapPin size={22} />
-        </div>
-        <div className="space-y-1">
-          <span className="text-[8px] font-black text-navy/40 uppercase tracking-[0.25em] block">Headquarters</span>
-          <p className="text-sm font-bold text-navy leading-relaxed">{CONTACT_CONFIG.address}</p>
-        </div>
-      </div>
-
-      {/* 4. Social Grid */}
+      {/* 3. Social Grid */}
       <div className="grid grid-cols-4 gap-4">
         {[
           { Icon: Twitter, label: "Feed" },
@@ -162,6 +143,9 @@ function MobileNativeLayout() {
             <div className="flex-1">
               <span className="text-[8px] font-black text-navy/40 uppercase tracking-[0.2em] block mb-1">{item.label}</span>
               <h3 className="text-[13px] font-bold text-navy tracking-tight">{item.value}</h3>
+              {item.detail && (
+                <p className="text-xs text-navy/60 mt-0.5">{item.detail}</p>
+              )}
             </div>
             <div className="size-8 rounded-full bg-navy text-white flex items-center justify-center">
                <ChevronRight size={14} />

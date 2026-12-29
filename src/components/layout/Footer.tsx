@@ -108,10 +108,6 @@ export default function UnifiedTacticalFooter() {
           {/* في الموبايل هنخليها Stack عمودي منظم */}
           <div className="w-full pt-12 border-t border-white/5 flex flex-col md:flex-row items-center justify-between gap-10">
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <div className="flex items-center gap-2.5 px-4 py-2 bg-white/3 border border-white/5 rounded-full">
-                <Globe size={11} className="text-[#D4AF37] animate-pulse" />
-                <span className="text-[8px] font-black text-white/40 uppercase tracking-widest">London HQ</span>
-              </div>
               <Link href="/verify" className="flex items-center gap-2.5 px-4 py-2 bg-white/3 border border-white/5 rounded-full hover:border-[#D4AF37]/50 transition-colors">
                 <ShieldCheck size={11} className="text-[#D4AF37]" />
                 <span className="text-[8px] font-black text-white/60 hover:text-white uppercase tracking-widest">Verify credential</span>
@@ -127,7 +123,7 @@ export default function UnifiedTacticalFooter() {
                 © {currentYear} British Academy Intelligence. <br className="md:hidden" /> All Rights Reserved.
               </p>
               <p className="text-[10px] md:text-[11px] text-[#D4AF37]/60 font-black tracking-[0.3em] uppercase">
-                britishacademy-ss.com
+                britishacademy-ss.online
               </p>
             </div>
           </div>

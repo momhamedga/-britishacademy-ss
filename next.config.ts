@@ -32,8 +32,6 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "5mb",
       allowedOrigins: [
-        'britishacademy-ss.com',
-        'www.britishacademy-ss.com',
         'britishacademy-ss.online',
         'www.britishacademy-ss.online',
         'localhost:3000'

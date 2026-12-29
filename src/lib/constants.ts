@@ -1,6 +1,6 @@
 import { HeroSlide, NavLink } from "@/types";
 import { Shield, HardHat, Flame, Award } from "lucide-react";
-import { Mail, Phone, MapPin, Clock, MessageSquare, Globe, Fingerprint, ShieldCheck } from "lucide-react";
+import { Mail, Clock, MessageSquare, Globe, Fingerprint, ShieldCheck } from "lucide-react";
 import { MEMBERSHIP_MISSION } from "./membership/membership-data";
 import { CERTIFICATE_OVERVIEW } from "./membership/certificate-data";
 
@@ -121,26 +121,10 @@ export const STATS: { label: string; value: string; color: string }[] = [];
  * بيانات التواصل الأساسية لضمان مركزية التعديل
  */
 export const CONTACT_CONFIG = {
-  // البريد الرسمي المرتبط بالدومين الجديد لزيادة الموثوقية
-  email: "info@britishacademy-ss.com", 
-  supportEmail: "support@britishacademy-ss.com",
-  
-  // رقم التواصل الدولي (لندن)
-  phone: "+44 20 7946 0000", 
-  
-  // العنوان في قلب المنطقة المالية (Canary Wharf)
-  address: "Canary Wharf, Bank Street, London E14 5JP, United Kingdom",
-  
-  // ساعات العمل بتوقيت لندن (GMT)
+  email: "info@britishacademy-ss.online",
+  supportEmail: "support@britishacademy-ss.online",
   workingHours: "Mon - Fri, 09:00 - 17:00 (GMT+0)",
-  
-  // إحداثيات لندن (إطلالة سينمائية على التايمز)
-  mapCenter: { 
-    lat: 51.5048, 
-    lng: -0.0195 
-  },
 
-  // روابط التواصل الاجتماعي (Social Context)
   social: {
     linkedin: "https://linkedin.com/company/britishacademy-ss",
     instagram: "https://instagram.com/britishacademy_ss",
@@ -156,21 +140,7 @@ export const CONTACT_INFO_CARDS = [
     icon: Mail, 
     label: 'Official Inquiry', 
     value: CONTACT_CONFIG.email, 
-    detail: 'Strategic Response within 24h' 
-  },
-  { 
-    id: 'phone',
-    icon: Phone, 
-    label: 'London HQ Support', 
-    value: CONTACT_CONFIG.phone, 
-    detail: 'Expert British consultation' 
-  },
-  { 
-    id: 'location',
-    icon: MapPin, 
-    label: 'Global Headquarters', 
-    value: 'London Financial District', 
-    detail: CONTACT_CONFIG.address 
+    detail: 'Our team replies by email' 
   },
   { 
     id: 'hours',

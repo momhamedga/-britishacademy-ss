@@ -188,7 +188,7 @@ export async function requestPasswordReset(
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     const { error } = await resend.emails.send({
-      from: 'Academy Terminal <info@britishacademy-ss.com>',
+      from: 'Academy Terminal <info@britishacademy-ss.online>',
       to: [email],
       subject: '🔒 Identity Recovery Request Received',
       html: `
@@ -196,7 +196,7 @@ export async function requestPasswordReset(
           <h2 style="color: #d4af37;">RECOVERY REQUEST RECEIVED</h2>
           <p>Agent: <strong>${safeName}</strong></p>
           <p>SYSTEM ID: <strong>${safeStudentId}</strong></p>
-          <p style="color:#cbd5e1;font-size:13px;">Your access cipher has <strong>not</strong> been changed. For your security, please contact the academy administrator at info@britishacademy-ss.com to verify your identity and complete a password reset.</p>
+          <p style="color:#cbd5e1;font-size:13px;">Your access cipher has <strong>not</strong> been changed. For your security, please contact the academy administrator at info@britishacademy-ss.online to verify your identity and complete a password reset.</p>
         </div>
       `,
     });
