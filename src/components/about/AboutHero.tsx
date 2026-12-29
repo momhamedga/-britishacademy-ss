@@ -8,8 +8,8 @@ export default function TacticalAbout() {
   return (
     <PageHero
       eyebrow={ABOUT_CONTENT.badge}
-      title="We Are"
-      highlight="Global Security"
+      title={ABOUT_CONTENT.headlineTitle}
+      highlight={ABOUT_CONTENT.headlineHighlight}
       description={ABOUT_CONTENT.description}
       align="left"
       fullHeight={false}

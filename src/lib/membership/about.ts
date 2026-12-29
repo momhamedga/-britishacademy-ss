@@ -9,12 +9,14 @@ interface CardType {
 
 export const ABOUT_CONTENT: {
   badge: string;
-  headline: string;
+  headlineTitle: string;
+  headlineHighlight: string;
   description: string;
   cards: CardType[];
 } = {
   badge: "About Us",
-  headline: "WE ARE BRITISH ACADEMY",
+  headlineTitle: "We Are",
+  headlineHighlight: "British Academy",
   description: "A specialised security and safety training platform serving organisations and individuals.",
 
   cards: [
