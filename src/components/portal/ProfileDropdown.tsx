@@ -37,7 +37,7 @@ const ProfileDropdown = ({ user, isAdmin = false, close }: ProfileDropdownProps)
               </div>
             </div>
             <div className="flex flex-col overflow-hidden text-left">
-              <span className="text-white text-[11px] font-black uppercase tracking-tight">SIA_COMMANDER</span>
+              <span className="text-white text-[11px] font-black uppercase tracking-tight">Administrator</span>
               <div className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
                 <span className="text-emerald-400 text-[8px] uppercase tracking-[0.2em] font-bold">ROOT ADMIN</span>

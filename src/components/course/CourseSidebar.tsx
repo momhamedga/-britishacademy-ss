@@ -200,19 +200,7 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
         </motion.div>
       </div>
 
-      {/* --- Status Bar --- */}
-      <div className="lg:hidden fixed bottom-[125px] left-0 right-0 flex justify-center pointer-events-none px-10">
-         <motion.div 
-           initial={{ opacity: 0 }}
-           animate={{ opacity: 0.6 }}
-           className="flex items-center gap-2 bg-navy/60 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10"
-         >
-           <Zap size={10} className="text-gold" />
-           <span className="text-[8px] text-slate-300 uppercase font-black tracking-widest italic">
-             Fully SIA Accredited System
-           </span>
-         </motion.div>
-      </div>
+      {/* --- Mobile Hub End --- */}
     </>
   );
 }

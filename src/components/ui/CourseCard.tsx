@@ -82,10 +82,6 @@ export default function CourseCard({ course, isListView = false }: { course: Cou
                 <span className="text-gold font-black text-[7.5px] uppercase tracking-widest font-mono">
                   {course.category}
                 </span>
-                <div className="h-px w-4 bg-gold/40 rounded-full" />
-                {course.is_sia_accredited && (
-                  <span className="text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded text-[6.5px] font-black uppercase tracking-wider ml-auto md:ml-0">SIA Accredited</span>
-                )}
             </div>
             
             <h3 className="text-slate-900 font-black text-sm md:text-base uppercase tracking-tight leading-tight italic group-hover:text-gold transition-colors duration-300 line-clamp-1">
