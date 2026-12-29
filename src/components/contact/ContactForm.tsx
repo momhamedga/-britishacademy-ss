@@ -75,7 +75,7 @@ export default function ContactForm() {
   }
 
   return (
-    <div className="w-full relative">
+    <div className="w-full max-w-full min-w-0 relative overflow-x-clip">
       {/* Error Tooltip */}
       <AnimatePresence>
         {status === 'error' && errorMessage && (
@@ -160,7 +160,7 @@ export default function ContactForm() {
       </div>
 
       {/* MOBILE VERSION */}
-      <div className="lg:hidden bg-white rounded-[2.5rem] p-8 shadow-xl border border-navy/5 relative overflow-visible">
+      <div className="lg:hidden bg-white rounded-[2.5rem] p-6 sm:p-8 shadow-xl border border-navy/5 relative overflow-x-clip w-full max-w-full min-w-0">
         <AnimatePresence mode="wait">
           {status === 'success' ? (
             <motion.div
