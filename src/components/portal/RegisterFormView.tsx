@@ -55,7 +55,7 @@ export default function RegisterFormView({ formAction, isPending, state, callbac
           <Mail size={10} /> Email Address
         </label>
         <input 
-          name="email" type="email" placeholder="pilot@british-academy.ae"
+          name="email" type="email" placeholder="you@example.com"
           onChange={() => { if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined })); }}
           aria-invalid={Boolean(fieldErrors.email) || undefined}
           className="w-full bg-white/2 border border-white/10 rounded-xl md:rounded-2xl px-5 py-3.5 md:py-4 text-white text-sm outline-none focus:border-gold/40 transition-all font-bold italic placeholder:text-white/10" 
