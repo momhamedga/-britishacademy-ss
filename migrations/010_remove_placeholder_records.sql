@@ -7,6 +7,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
+#variable_conflict use_variable
 DECLARE
   credential_kind text;
   previous_code text;
@@ -38,18 +39,18 @@ BEGIN
     END IF;
 
     DELETE FROM public.credential_code_registry
-    WHERE credential_code = maintain_credential_code_registry.previous_code
+    WHERE credential_code = previous_code
       AND credential_type = credential_kind
       AND credential_id = credential_key;
 
     INSERT INTO public.credential_code_registry (credential_code, credential_type, credential_id)
     SELECT certificate_code, 'certificate', id::text
     FROM public.certificates
-    WHERE certificate_code = maintain_credential_code_registry.previous_code
+    WHERE certificate_code = previous_code
     UNION ALL
     SELECT card_code, 'membership-card', id::text
     FROM public.membership_cards
-    WHERE card_code = maintain_credential_code_registry.previous_code
+    WHERE card_code = previous_code
     LIMIT 1
     ON CONFLICT (credential_code) DO NOTHING;
   END IF;
