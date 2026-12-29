@@ -16,7 +16,6 @@ export interface ServerProgressResult {
   completedCount: number;
   totalLessons: number;
   progress: number;
-  shouldIssueCertificate: boolean;
 }
 
 interface ParsedToken {
@@ -103,7 +102,6 @@ export function computeServerCourseProgress(
       completedCount: 0,
       totalLessons: 0,
       progress: 0,
-      shouldIssueCertificate: false,
     };
   }
 
@@ -114,7 +112,6 @@ export function computeServerCourseProgress(
       completedCount: 0,
       totalLessons,
       progress: 0,
-      shouldIssueCertificate: false,
     };
   }
 
@@ -184,7 +181,6 @@ export function computeServerCourseProgress(
     completedCount,
     totalLessons,
     progress,
-    shouldIssueCertificate: totalLessons > 0 && completedCount === totalLessons,
   };
 }
 
@@ -193,7 +189,6 @@ export interface ProgressActionDeps {
   getEnrollmentStatus: (studentId: string, courseId: string) => Promise<{ status: string | null } | null>;
   getCourseLessons: (courseId: string) => Promise<LessonRecord[]>;
   saveProgress: (studentId: string, courseId: string, progress: number, statusJson: string) => Promise<void>;
-  issueCertificateIfMissing: (studentId: string, courseId: string) => Promise<void>;
   revalidate?: () => void;
 }
 
@@ -223,10 +218,6 @@ export async function executeUpdateLessonProgress(
     result.progress,
     JSON.stringify(result.completedEntries)
   );
-
-  if (result.shouldIssueCertificate) {
-    await deps.issueCertificateIfMissing(studentId, courseId);
-  }
 
   deps.revalidate?.();
 

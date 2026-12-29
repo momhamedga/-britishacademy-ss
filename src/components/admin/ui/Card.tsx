@@ -4,6 +4,7 @@ export interface CardProps {
   title?: string;
   description?: string;
   action?: ReactNode;
+  footer?: ReactNode;
   children?: ReactNode;
   className?: string;
 }
@@ -12,6 +13,7 @@ export default function Card({
   title,
   description,
   action,
+  footer,
   children,
   className = "",
 }: CardProps) {
@@ -20,7 +22,7 @@ export default function Card({
   return (
     <section
       className={[
-        "bg-white rounded-ba-md border border-ba-border shadow-ba-sm p-6",
+        "bg-white rounded-ba-md border border-ba-border shadow-ba-sm p-6 flex flex-col",
         className,
       ]
         .filter(Boolean)
@@ -38,6 +40,7 @@ export default function Card({
         </div>
       )}
       {children && <div className={hasHeader ? "mt-6" : ""}>{children}</div>}
+      {footer && <div className="mt-auto pt-6">{footer}</div>}
     </section>
   );
 }

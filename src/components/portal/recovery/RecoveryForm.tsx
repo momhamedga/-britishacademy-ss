@@ -1,4 +1,5 @@
 "use client";
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Mail, ShieldAlert, Loader2, KeyRound } from 'lucide-react';
 
@@ -9,24 +10,44 @@ interface RecoveryFormProps {
 }
 
 export const RecoveryForm = ({ formAction, isPending, state }: RecoveryFormProps) => {
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
+    if (!email) {
+      setEmailError("Enter your email address.");
+      event.preventDefault();
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setEmailError("Enter a valid email address.");
+      event.preventDefault();
+      return;
+    }
+    setEmailError(null);
+  };
+
   return (
     <motion.div key="form" exit={{ opacity: 0, scale: 0.95 }} className="space-y-8">
       <div className="text-center space-y-3">
         <h1 className="text-3xl md:text-4xl font-black text-white italic tracking-tighter uppercase leading-none">
           Identity <span className="text-gold">Recovery</span>
         </h1>
-   
       </div>
 
-      <form action={formAction} className="space-y-6">
+      <form action={formAction} onSubmit={handleSubmit} noValidate className="space-y-6">
         <div className="space-y-3">
           <label className="text-[9px] font-black text-gold/60 uppercase tracking-[0.3em] ml-2 flex items-center gap-2">
             <Mail size={12} /> Registered Uplink
           </label>
           <input 
-            required name="email" type="email" placeholder="pilot@british-academy.ae"
+            name="email" type="email" placeholder="pilot@british-academy.ae"
+            onChange={() => { if (emailError) setEmailError(null); }}
+            aria-invalid={Boolean(emailError) || undefined}
             className="w-full bg-white/3 border border-white/10 rounded-2xl px-6 py-5 text-white text-sm focus:border-gold/40 outline-none transition-all placeholder:text-slate-700 font-bold italic"
           />
+          {emailError && <p role="alert" className="text-xs text-red-400 px-2">{emailError}</p>}
         </div>
 
         {state?.error && (

@@ -48,7 +48,7 @@ export default function CertificatesList() {
         <div className="space-y-2">
           <h3 className="text-sm font-black uppercase tracking-wider text-slate-400">No Credentials Secured</h3>
           <p className="text-slate-500 text-[10px] uppercase font-bold tracking-widest leading-relaxed">
-            Complete your ongoing training modules to 100% to trigger automatic certification deployment.
+            Certificates are issued by the British Academy once your course completion is reviewed.
           </p>
         </div>
         {/* زرار سريع للرجوع للكورسات */}

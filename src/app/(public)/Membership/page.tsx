@@ -1,8 +1,8 @@
 import MembershipClientWrapper from "@/components/membership/MembershipClientWrapper";
 
 export const metadata = {
-  title: 'IAHS Membership | Elite Professional Identity',
-  description: 'Join the International Academy for Homeland Security and gain global recognition.',
+  title: 'British Academy Membership',
+  description: 'Explore British Academy membership options.',
 };
 
 export default function MembershipPage() {

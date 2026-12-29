@@ -14,14 +14,14 @@ export const ABOUT_CONTENT: {
   cards: CardType[];
 } = {
   badge: "About Us",
-  headline: "WE ARE  GLOBAL SECURITY ",
-  description: "A specialized security training platform serving private security companies and individuals since 2018.",
+  headline: "WE ARE BRITISH ACADEMY",
+  description: "A specialised security and safety training platform serving organisations and individuals.",
 
   cards: [
     {
       title: "Our Mission",
-      desc: "Providing internationally accredited professional security training that enables individuals and companies to elevate security and safety standards.",
-      icon: Target // أيقونة الهدف للمهمة
+      desc: "Providing professional security training that enables individuals and companies to elevate security and safety standards.",
+      icon: Target
     },
     {
       title: "Our Vision",

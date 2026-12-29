@@ -67,8 +67,8 @@ export async function sendContactEmail(formData: FormData) {
     // إرسال الإيميل باستخدام HTML مباشر (نفس اللي حطيته في Dashboard Resend)
     const { error } = await resend.emails.send({
       // بما أن الدومين Verified، نستخدم البريد الرسمي
-      from: 'British Academy <system@britishacademy-ss.com>', 
-      to: ['info@britishacademy-ss.com'],
+      from: 'British Academy <system@britishacademy-ss.online>', 
+      to: ['info@britishacademy-ss.online'],
       subject: `New Inquiry: ${subject.replace(/[\r\n]+/g, ' ')}`,
       replyTo: user_email, // للرد على العميل مباشرة
       html: `

@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
 import { getCurrentStudentId } from "@/lib/session";
+import { buildSignedBlobUrl } from "@/lib/private-blob";
 import { buildStudentMembershipCardQuery, buildStudentProfileQuery } from "@/lib/student-queries";
 import MembershipCardClient, { type MembershipProfile } from "./MembershipCardClient";
 
@@ -53,8 +54,16 @@ async function getMembershipProfileData() {
     }
     return {
       ...(rows[0] as unknown as MembershipProfile),
-      membership_card_url: card?.revoked_at ? undefined : (rows[0].membership_card_url as string | undefined),
-      card,
+      membership_card_url: card?.revoked_at
+        ? undefined
+        : (buildSignedBlobUrl(rows[0].membership_card_url as string | undefined) ?? undefined),
+      card: card
+        ? {
+            ...card,
+            card_url: card.card_url ? buildSignedBlobUrl(card.card_url) : null,
+            photo_url: card.photo_url ? buildSignedBlobUrl(card.photo_url) : null,
+          }
+        : null,
     } as MembershipProfile & { card: typeof card };
   } catch (error) {
     console.error("🔴 Server Membership Fetch Failed:", error);

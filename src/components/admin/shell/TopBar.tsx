@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { Menu } from "lucide-react";
+import { Menu, LogOut } from "lucide-react";
 import { logoutAdmin } from "@/actions/portal-auth";
 import BrandLockup from "../ui/BrandLockup";
 import Button from "../ui/Button";
@@ -12,7 +12,7 @@ const SECTION_LABELS: Record<AdminSection, string> = {
   courses: "Courses",
   students: "Students",
   certificates: "Certificates",
-  "membership-cards": "Membership Cards",
+  "membership-cards": "Membership cards",
 };
 
 export interface TopBarProps {
@@ -38,23 +38,25 @@ export default function TopBar({
   };
 
   return (
-    <header className="h-16 bg-white border-b border-ba-border px-4 md:px-8 flex items-center justify-between gap-4 sticky top-0 z-30">
-      <div className="flex items-center gap-3 min-w-0">
-        <button
+    <header className="h-16 bg-white border-b border-ba-border px-3 md:px-8 flex items-center justify-between gap-2 md:gap-4 sticky top-0 z-30">
+      <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
+        <Button
           type="button"
+          variant="ghost"
+          size="md"
           onClick={onOpenMobile}
           aria-label="Open navigation"
-          className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-ba-sm text-ba-text hover:bg-ba-surface-2 cursor-pointer"
+          className="md:hidden px-2 shrink-0"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
-        </button>
+        </Button>
         <div className="flex items-center gap-2 min-w-0">
-          <div className="md:hidden">
+          <div className="md:hidden min-w-0">
             <BrandLockup variant="topbar" />
           </div>
           {!hideSectionLabel && (
             <>
-              <span className="hidden sm:inline md:hidden text-ba-text-faint" aria-hidden="true">
+              <span className="hidden sm:inline md:hidden text-ba-text-faint shrink-0" aria-hidden="true">
                 /
               </span>
               <span className="hidden sm:inline md:hidden ba-label text-ba-text truncate">
@@ -70,8 +72,11 @@ export default function TopBar({
         size="md"
         loading={isPending}
         onClick={handleSignOut}
+        aria-label="Sign out"
+        className="shrink-0 px-2.5 md:px-4"
       >
-        Sign out
+        <LogOut className="h-4 w-4 md:hidden" aria-hidden="true" />
+        <span className="hidden md:inline">Sign out</span>
       </Button>
     </header>
   );

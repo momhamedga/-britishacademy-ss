@@ -57,7 +57,7 @@ export default function AccessDenied() {
 
         {/* 🛠️ Action Hub */}
         <div className="flex flex-col gap-4 relative z-10">
-          <Link href="/register">
+          <Link href="/login">
             <motion.button 
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}

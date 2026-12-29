@@ -46,7 +46,7 @@ export default async function CertificatesPage() {
 
           {/* Quick Stats Node - نسخة مرشقة ومحبوكة */}
           <div className="bg-white/1.5 border border-white/4 p-3 rounded-xl flex flex-col sm:items-end gap-1 shrink-0 font-mono">
-             <p className="text-[7px] font-black text-gold/40 uppercase tracking-widest">Access Node: Abu Dhabi</p>
+             <p className="text-[7px] font-black text-gold/40 uppercase tracking-widest">British Academy Portal</p>
              <p className="text-[9px] font-bold text-slate-300 uppercase tracking-tight">
                SEC-ID: <span className="text-gold">{userId.slice(0, 12).toUpperCase()}</span>
              </p>

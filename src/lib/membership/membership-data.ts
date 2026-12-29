@@ -4,9 +4,9 @@ import { Globe, BadgeCheck, Zap, Award, Users, CheckCircle2 } from 'lucide-react
 export const MEMBERSHIP_MISSION = {
   title: "Membership Program Mission",
   points: [
-    "The International Academy for Homeland Security aims to lead members in the engineering community through communication, developing fruitful relations, and enhancing cooperation between current and prospective members to reach effective collective action.",
-    "IAHS membership reflects an interconnected mixture of the candidate's professional and personal characteristics in terms of knowledge, skill, experience, and competence to be used in performing their roles accurately and confidently.",
-    "IAHS Membership also provides holders with a career path to continually advance and indicate their commitment to developing their personal and professional performance."
+    "The British Academy aims to connect members through communication, developing fruitful relations, and enhancing cooperation between current and prospective members.",
+    "British Academy membership reflects a candidate's professional and personal characteristics in terms of knowledge, skill, experience, and competence.",
+    "British Academy membership also supports a career path to continually advance personal and professional performance."
   ]
 };
 

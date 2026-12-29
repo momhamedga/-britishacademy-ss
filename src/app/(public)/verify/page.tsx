@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
+import VerifyForm from "@/components/verify/VerifyForm";
 import { sql } from "@/lib/db";
 import { isAdminAuthorized } from "@/lib/session";
 import { getClientIpFromHeaders } from "@/lib/rate-limit";
+import { buildSignedBlobUrl } from "@/lib/private-blob";
 import {
   executePublicVerifyLookup,
   normalizeVerifyCode,
@@ -29,13 +31,13 @@ export async function generateMetadata({
   };
 }
 
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 function formatDateUtc(value: string | null | undefined): string {
   if (!value) return "Not recorded";
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
-  return `${String(d.getUTCDate()).padStart(2, "0")} ${MONTH_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
 }
 
 export default async function PublicVerifyPage({
@@ -89,7 +91,7 @@ export default async function PublicVerifyPage({
                  COALESCE(s.name, cert.holder_name) AS holder_name,
                  COALESCE(cert.course_name, c.title, 'Certificate') AS course_name,
                  cert.holder_institution, cert.trainer_name, cert.hours,
-                 cert.result, cert.location,
+                 cert.result, cert.location, cert.certificate_url,
                  cert.issued_at::text AS issued_at,
                  cert.revoked_at::text AS revoked_at,
                  cert.revoked_reason,
@@ -146,82 +148,37 @@ export default async function PublicVerifyPage({
   const normalizedInput = normalizeVerifyCode(rawCode);
 
   return (
-    <main className="min-h-screen bg-ba-surface px-4 pt-28 pb-16 md:px-8 md:pt-32">
+    <main className="ba-admin min-h-screen bg-ba-surface px-4 pt-28 pb-16 md:px-8 md:pt-32">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         <header className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold text-ba-navy-900">Verify a credential</h1>
-          <p className="text-sm text-ba-text-muted">
+          <h1 className="ba-h1 text-ba-navy-900">Verify a credential</h1>
+          <p className="ba-body text-ba-text-muted">
             Enter a British Academy certificate code or membership card number to check its current status.
           </p>
         </header>
 
         <section className="rounded-ba-md border border-ba-border bg-white p-6 shadow-ba-sm">
-          <form method="GET" action="/verify" className="flex flex-col gap-4">
-            <fieldset className="flex flex-wrap gap-3">
-              <legend className="mb-2 text-sm font-medium text-ba-text">Credential type</legend>
-              {[
-                { value: "all", label: "Any credential" },
-                { value: "certificate", label: "Certificate" },
-                { value: "membership-card", label: "Membership card" },
-              ].map((option) => (
-                <label
-                  key={option.value}
-                  className="inline-flex items-center gap-2 rounded-ba-sm border border-ba-border px-3 py-2 text-sm text-ba-text cursor-pointer"
-                >
-                  <input
-                    type="radio"
-                    name="type"
-                    value={option.value}
-                    defaultChecked={lookupType === option.value}
-                  />
-                  <span>{option.label}</span>
-                </label>
-              ))}
-            </fieldset>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="verify-code" className="text-sm font-medium text-ba-text">
-                Credential code
-              </label>
-              <input
-                id="verify-code"
-                name="code"
-                type="text"
-                required
-                maxLength={128}
-                defaultValue={normalizedInput}
-                placeholder="e.g. BA-CERT-XXXX"
-                className="h-11 rounded-ba-sm border border-ba-border bg-white px-3 text-sm text-ba-text"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="inline-flex h-11 items-center justify-center rounded-ba-sm bg-ba-navy-800 px-5 text-sm font-medium text-white hover:bg-ba-navy-700 cursor-pointer"
-            >
-              Verify code
-            </button>
-          </form>
+          <VerifyForm initialType={lookupType} initialCode={normalizedInput} />
         </section>
 
         {result.outcome === "locked_out" && (
           <section role="alert" className="rounded-ba-md border border-ba-danger/40 bg-ba-danger/10 p-6">
-            <h2 className="text-lg font-semibold text-ba-danger">Verification temporarily locked</h2>
-            <p className="mt-1 text-sm text-ba-danger">{result.message}</p>
+            <h2 className="ba-title text-ba-danger">Verification temporarily locked</h2>
+            <p className="mt-1 ba-body text-ba-danger">{result.message}</p>
           </section>
         )}
 
         {result.outcome === "not_found" && (
           <section role="status" className="rounded-ba-md border border-ba-border bg-white p-6">
-            <h2 className="text-lg font-semibold text-ba-text">Not found</h2>
-            <p className="mt-1 text-sm text-ba-text-muted">{result.message}</p>
+            <h2 className="ba-title text-ba-text">Not found</h2>
+            <p className="mt-1 ba-body text-ba-text-muted">{result.message}</p>
           </section>
         )}
 
         {result.outcome === "archived" && (
           <section role="status" className="rounded-ba-md border border-ba-warning/50 bg-white p-6">
-            <h2 className="text-lg font-semibold text-ba-warning">Not valid (Archived)</h2>
-            <p className="mt-1 text-sm text-ba-text">{result.message}</p>
+            <h2 className="ba-title text-ba-warning">Not valid (Archived)</h2>
+            <p className="mt-1 ba-body text-ba-text">{result.message}</p>
           </section>
         )}
 
@@ -229,8 +186,8 @@ export default async function PublicVerifyPage({
           <section className="rounded-ba-md border border-ba-border bg-white p-6 shadow-ba-sm">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-ba-border pb-4">
               <div>
-                <h2 className="text-lg font-semibold text-ba-text">{result.holderName}</h2>
-                <p className="text-sm text-ba-text-muted">{result.code}</p>
+                <h2 className="ba-title text-ba-text">{result.holderName}</h2>
+                <p className="ba-body text-ba-text-muted ba-tabular">{result.code}</p>
               </div>
               <span
                 className={
@@ -260,6 +217,23 @@ export default async function PublicVerifyPage({
               <div><dt className="font-medium text-ba-text-muted">Issue date</dt><dd className="text-ba-text">{formatDateUtc(result.issuedAt)}</dd></div>
               <div><dt className="font-medium text-ba-text-muted">Certificate code</dt><dd className="text-ba-text">{result.code}</dd></div>
             </dl>
+
+            {result.outcome === "valid" && (() => {
+              const signedCertUrl = buildSignedBlobUrl(result.certificateUrl);
+              if (!signedCertUrl) return null;
+              return (
+                <div className="mt-4 pt-4 border-t border-ba-border">
+                  <a
+                    href={signedCertUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-10 items-center justify-center rounded-ba-sm border border-ba-border bg-white px-4 text-sm font-medium text-ba-navy-800 hover:border-ba-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ba-focus"
+                  >
+                    View certificate file
+                  </a>
+                </div>
+              );
+            })()}
           </section>
         )}
 
@@ -268,17 +242,23 @@ export default async function PublicVerifyPage({
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-ba-border pb-4">
               <div className="flex items-center gap-4">
                 <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-ba-sm border border-ba-border bg-ba-surface-2">
-                  <Image
-                    src={result.photoUrl || "/logo.webp"}
-                    alt={result.holderName}
-                    fill
-                    sizes="64px"
-                    className={result.photoUrl ? "object-cover" : "object-contain p-2"}
-                  />
+                  {(() => {
+                    const signedPhotoUrl = result.outcome === "valid" ? buildSignedBlobUrl(result.photoUrl) : null;
+                    return (
+                      <Image
+                        src={signedPhotoUrl || "/logo.webp"}
+                        alt={result.holderName}
+                        fill
+                        unoptimized={Boolean(signedPhotoUrl)}
+                        sizes="64px"
+                        className={signedPhotoUrl ? "object-cover" : "object-contain p-2"}
+                      />
+                    );
+                  })()}
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-ba-text">{result.holderName}</h2>
-                  <p className="text-sm text-ba-text-muted">{result.licenceNumber}</p>
+                  <h2 className="ba-title text-ba-text">{result.holderName}</h2>
+                  <p className="ba-body text-ba-text-muted ba-tabular">{result.licenceNumber}</p>
                 </div>
               </div>
               <span

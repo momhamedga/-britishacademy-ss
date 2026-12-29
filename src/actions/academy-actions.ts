@@ -1,7 +1,6 @@
 
 "use server"
 import { sql } from "@/lib/db";
-import { randomBytes } from "crypto";
 import { Course } from "@/types";
 import { revalidatePath } from "next/cache";
 import { getCurrentStudentId } from "@/lib/session";
@@ -156,23 +155,6 @@ export async function enrollInCourse(courseId: string) {
   }
 }
 
-/**
- * 🛰️ التحقق من كود الشهادات وصلاحيتها
- */
-export async function verifyCertificateAction(code: string) {
-  try {
-    const data = await sql`
-      SELECT cert.certificate_code, cert.issued_at, cert.certificate_url, c.title as course_title, s.name as student_name
-      FROM public.certificates cert
-      INNER JOIN public.students s ON cert.student_id::text = s.id::text
-      INNER JOIN public.courses c ON cert.course_id::text = c.id::text
-      WHERE cert.certificate_code = ${code.trim()} LIMIT 1
-    `;
-    if (data.length === 0) return { success: false, message: "Invalid Code" };
-    return { success: true, certificate: { ...data[0], issued_at: data[0].issued_at instanceof Date ? data[0].issued_at.toISOString() : data[0].issued_at } };
-  } catch { return { success: false, message: "System Error" }; }
-}
-
 export async function updateLessonProgress(
   courseId: string,
   action?: { lessonKey?: string; reset?: boolean }
@@ -207,30 +189,8 @@ export async function updateLessonProgress(
             AND course_id::text = ${targetCourseId}
         `;
       },
-      issueCertificateIfMissing: async (studentId, targetCourseId) => {
-        const existingCert = await sql`
-          SELECT id FROM public.certificates
-          WHERE student_id::text = ${studentId} AND course_id::text = ${targetCourseId}
-          LIMIT 1
-        `;
-        if (existingCert.length > 0) return;
-
-        const courseData = await sql`
-          SELECT certificate_template_url FROM public.courses
-          WHERE id::text = ${targetCourseId}
-          LIMIT 1
-        `;
-        const certUrl = courseData[0]?.certificate_template_url || null;
-        const uniqueSerial = `BA-CERT-${randomBytes(18).toString("base64url").toUpperCase()}`;
-
-        await sql`
-          INSERT INTO public.certificates (student_id, course_id, certificate_code, certificate_url, issued_at)
-          VALUES (${studentId}::uuid, ${targetCourseId}, ${uniqueSerial}, ${certUrl}, NOW())
-        `;
-      },
       revalidate: () => {
         revalidatePath('/dashboard/courses');
-        revalidatePath('/dashboard/certificates');
       },
     });
   } catch (error) {

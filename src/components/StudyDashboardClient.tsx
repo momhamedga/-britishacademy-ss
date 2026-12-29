@@ -108,8 +108,8 @@ export default function StudyDashboardClient({ course, lessons, initialProgress,
                   <Trophy size={24} />
                 </div>
                 <div className="space-y-1 text-left">
-                  <h2 className="text-lg font-black uppercase italic tracking-tight text-white">Mission Fully Accomplished!</h2>
-                  <p className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Your accreditation certificate is unlocked and ready for deployment.</p>
+                  <h2 className="text-lg font-black uppercase italic tracking-tight text-white">Course Complete</h2>
+                  <p className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Certificates are issued by the British Academy after your completion is reviewed.</p>
                 </div>
               </div>
               
@@ -118,7 +118,7 @@ export default function StudyDashboardClient({ course, lessons, initialProgress,
                   href="/dashboard/certificates" 
                   className="px-5 py-3 bg-gold text-navy font-black text-[10px] uppercase rounded-xl tracking-wider flex items-center gap-2 shadow-lg transition-all active:scale-95 text-center justify-center w-full md:w-auto"
                 >
-                  <Award size={14} /> Get Certificate
+                  <Award size={14} /> View Certificates
                 </Link>
                 <button 
                   type="button"

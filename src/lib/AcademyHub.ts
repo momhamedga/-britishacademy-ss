@@ -1,10 +1,7 @@
 import { 
- Building2, Smartphone, Lock,
-  GraduationCap, 
-
-  LucideIcon, 
-
-
+  Building2, Smartphone,
+  GraduationCap,
+  LucideIcon,
 } from "lucide-react";
 
 
@@ -22,17 +19,17 @@ export interface HubItem {
 export const ACADEMY_HUB_ITEMS: HubItem[] = [
   { 
     id: 'accredited-programs',
-    title: 'Accredited Programs', 
+    title: 'Training Programmes', 
     href: '/courses', 
-    icon: GraduationCap, // أيقونة قبعة التخرج كما في الصورة
-    description: 'Internationally recognized certificates',
+    icon: GraduationCap,
+    description: 'Structured security and safety training',
     accentColor: 'from-gold/20 to-transparent'
   },
   { 
     id: 'corporate-training',
     title: 'Corporate Training', 
     href: '/contact', 
-    icon: Building2, // أيقونة المباني للشركات
+    icon: Building2,
     description: 'Integrated enterprise solutions',
     accentColor: 'from-gold/10 to-transparent'
   },
@@ -40,16 +37,8 @@ export const ACADEMY_HUB_ITEMS: HubItem[] = [
     id: 'learn-anywhere',
     title: 'Learn Anywhere', 
     href: '/Membership', 
-    icon: Smartphone, // أيقونة الموبايل
+    icon: Smartphone,
     description: 'Responsive platform compatible with all devices',
     accentColor: 'from-gold/30 to-transparent'
-  },
-  { 
-    id: 'security-experts',
-    title: 'Security Experts', 
-    href: '/Instructors', 
-    icon: Lock, // أيقونة القفل للخبراء الأمنيين
-    description: 'Certified trainers with extensive experience',
-    accentColor: 'from-gold/25 to-transparent'
   },
 ];

@@ -44,50 +44,6 @@ export default function PricingSection({ activeType }: { activeType: 'Corporate'
             ))}
           </AnimatePresence>
         </div>
-
-        {/* 🛡️ Strategic Partners Section */}
-        <motion.div 
-          initial={{ opacity: 0, y: 40 }} 
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="mt-32 border-t border-slate-100 pt-20 relative"
-        >
-          <div className="text-center mb-16 space-y-4">
-            <motion.div 
-              initial={{ opacity: 0, y: 15 }} 
-              animate={{ opacity: 1, y: 0 }} 
-              className="mb-8 inline-flex items-center gap-3 rounded-full border border-slate-200 bg-white/50 px-6 py-2 backdrop-blur-md shadow-sm"
-            >
-              {/* ✅ v4: استخدام oklch مباشرة في الكلاسات */}
-              <Check size={14} className="text-(--color-jusoor-gold)" />
-              <span className="text-[10px] font-black uppercase tracking-[0.4em] text-navy/40">
-                trusted 
-              </span>
-            </motion.div>
-            
-            <h2 className="text-[clamp(2.5rem,8vw,5rem)] font-black italic uppercase tracking-tighter leading-[0.9] mb-8 text-center text-navy">
-              trusted by{" "}
-              <span className="text-transparent bg-clip-text bg-linear-to-br from-gold via-gold/80 to-navy/20 block md:inline-block">
-                +500 companies
-              </span>
-            </h2>
-          </div>
-
-          {/* 🧩 Grid الشركات */}
-          <div className="flex flex-wrap justify-center gap-4 max-w-250 mx-auto px-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <motion.div
-                key={i}
-                whileHover={{ y: -5 }}
-                className="px-8 py-5 border border-slate-100 bg-white rounded-2xl transition-all hover:border-gold hover:shadow-xl hover:shadow-gold/5 group"
-              >
-                <span className="font-mono text-[10px] uppercase tracking-tighter text-slate-400 group-hover:text-navy font-bold transition-colors">
-                  PARTNER_REF_{i}
-                </span>
-              </motion.div>
-            ))}
-          </div>
-        </motion.div>
       </div>
     </div>
   );
@@ -115,10 +71,8 @@ function PricingCard({ plan, index }: { plan: PricingPlan; index: number }) {
         <p className="text-slate-400 text-xs font-bold uppercase tracking-tighter">{plan.name} Plan Access</p>
       </div>
 
-      <div className="flex items-baseline gap-1 mb-8">
-        <span className="text-slate-400 font-bold text-sm">SAR</span>
-        <span className="text-navy text-5xl font-black tracking-tighter">{plan.price}</span>
-        <span className="text-slate-400 font-medium">/month</span>
+      <div className="mb-8">
+        <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">Pricing available on enquiry</p>
       </div>
 
       <div className="space-y-4 mb-10">

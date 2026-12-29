@@ -69,6 +69,7 @@ export interface PublicCertificateRow {
   hours: number | string | null;
   result: string | null;
   location: string | null;
+  certificate_url?: string | null;
   issued_at: string | null;
   revoked_at: string | null;
   revoked_reason: string | null;
@@ -105,6 +106,7 @@ export type PublicVerifyOutcome =
       hours: number | string | null;
       result: string | null;
       location: string | null;
+      certificateUrl?: string | null;
       issuedAt: string | null;
       revokedAt: string | null;
       revokedReason: string | null;
@@ -203,6 +205,7 @@ export async function executePublicVerifyLookup(
         hours: cert.hours,
         result: cert.result,
         location: cert.location,
+        certificateUrl: cert.certificate_url ?? null,
         issuedAt: cert.issued_at,
         revokedAt: cert.revoked_at,
         revokedReason: cert.revoked_reason,
