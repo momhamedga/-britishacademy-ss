@@ -47,11 +47,8 @@ export default async function CourseDetailsPage({ params, searchParams }: Course
   })();
 
   const liveStats = {
-    enrolledCount: course.enrollment_count || 0, 
+    enrolledCount: course.enrollment_count || 0,
     modulesCount: fullContent?.curriculum?.length || 0,
-    liveClasses: 0,
-    hasResources: true,
-    hasClassRecord: true
   };
 
   return (
