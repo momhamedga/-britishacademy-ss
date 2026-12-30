@@ -12,14 +12,19 @@ function hasDurationUnit(value: string | null | undefined): boolean {
   return /[a-zA-Z]/.test(value.trim());
 }
 
-function isClippedCctvAsset(imageUrl: string | null | undefined): boolean {
+// Remove an entry once a clean asset without burned-in text replaces it.
+const ASSETS_WITH_BURNED_IN_TEXT = new Set(["1782930595857-CCTV.webp"]);
+
+function hasBurnedInText(imageUrl: string | null | undefined): boolean {
   if (!imageUrl) return false;
-  return /cctv/i.test(imageUrl);
+  const withoutQuery = imageUrl.split(/[?#]/, 1)[0];
+  const fileName = withoutQuery.split("/").pop() ?? "";
+  return ASSETS_WITH_BURNED_IN_TEXT.has(fileName);
 }
 
 export default function CourseHero({ course }: CourseHeroProps) {
   const showDuration = hasDurationUnit(course.duration);
-  const useBrandedPanel = !course.image_url || isClippedCctvAsset(course.image_url);
+  const useBrandedPanel = !course.image_url || hasBurnedInText(course.image_url);
   const statItems = [
     ...(showDuration ? [{ label: "Duration", val: course.duration, icon: Calendar }] : []),
     ...(course.level ? [{ label: "Level", val: course.level, icon: CheckCircle2 }] : []),
