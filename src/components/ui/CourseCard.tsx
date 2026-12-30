@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Clock, Users, ArrowUpRight, Zap } from 'lucide-react';
 import type { Course } from '@/types';
+import { formatPrice } from '@/lib/format-price';
 
 const LEVEL_CONFIG: Record<string, string> = {
   advanced: 'text-red-600 bg-red-50/80 border-red-100',
@@ -69,7 +70,7 @@ export default function CourseCard({ course, isListView = false }: { course: Cou
           <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-1">
              <div className="bg-slate-900/90 backdrop-blur-md px-2 py-0.5 rounded-md shadow flex items-center gap-1 border border-white/10">
                <Zap size={8} className="text-gold" fill="currentColor" />
-               <span className="text-gold font-black text-[10px] font-mono">£{course.price}</span>
+               <span className="text-gold font-black text-[10px] font-mono">{formatPrice(course.price)}</span>
              </div>
           </div>
         </div>
@@ -81,10 +82,6 @@ export default function CourseCard({ course, isListView = false }: { course: Cou
                 <span className="text-gold font-black text-[7.5px] uppercase tracking-widest font-mono">
                   {course.category}
                 </span>
-                <div className="h-px w-4 bg-gold/40 rounded-full" />
-                {course.is_sia_accredited && (
-                  <span className="text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded text-[6.5px] font-black uppercase tracking-wider ml-auto md:ml-0">SIA Accredited</span>
-                )}
             </div>
             
             <h3 className="text-slate-900 font-black text-sm md:text-base uppercase tracking-tight leading-tight italic group-hover:text-gold transition-colors duration-300 line-clamp-1">

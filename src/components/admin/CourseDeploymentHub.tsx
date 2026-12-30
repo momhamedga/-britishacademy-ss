@@ -334,7 +334,7 @@ export default function CourseDeploymentHub({
 
             <FormField
               id="course-price"
-              label="Price (AED)"
+              label="Price (GBP)"
               hint="Leave 0 if the price is not shown."
             >
               <Input

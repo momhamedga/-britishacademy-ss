@@ -1,7 +1,7 @@
 import { ShieldCheck, Award, Users, Star } from 'lucide-react';
 
 export const DISCOVER_IDENTITY = {
-  mainTitle: "Global Security Hub",
+  mainTitle: "British Academy",
   vision: "To set a benchmark for best practices around solutions based on a broader understanding of the security system that allows access to a global network of industry experts.",
   mission: "To ensure the security and flexibility of processes, information, and practices for risk-based decision-making with an integrated approach to meet security needs.",
   aboutDetailed: "The British Academy develops and supports education and training programmes for security, safety, and protection disciplines.",

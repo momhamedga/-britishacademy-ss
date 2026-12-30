@@ -42,7 +42,7 @@ export const RecoveryForm = ({ formAction, isPending, state }: RecoveryFormProps
             <Mail size={12} /> Registered Uplink
           </label>
           <input 
-            name="email" type="email" placeholder="pilot@british-academy.ae"
+            name="email" type="email" placeholder="you@example.com"
             onChange={() => { if (emailError) setEmailError(null); }}
             aria-invalid={Boolean(emailError) || undefined}
             className="w-full bg-white/3 border border-white/10 rounded-2xl px-6 py-5 text-white text-sm focus:border-gold/40 outline-none transition-all placeholder:text-slate-700 font-bold italic"

@@ -78,16 +78,16 @@ return (
         >
           {/* --- OVERVIEW --- */}
           {activeTab === "overview" && (
-            <div className="space-y-12"> {/* space داخلي فقط */}
+            <div className="space-y-12">
               <div className="space-y-8">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-[3px] bg-(--academy-gold) shadow-[0_0_15px_rgba(212,175,55,0.3)]" />
                   <h3 className="text-3xl md:text-6xl font-black uppercase italic tracking-tighter text-(--academy-navy)">
-                    Mission <span className="text-(--academy-gold)">Briefing</span>
+                    Course <span className="text-(--academy-gold)">Overview</span>
                   </h3>
                 </div>
                 <p className="text-(--academy-navy)/80 leading-relaxed text-lg md:text-2xl font-bold max-w-4xl italic border-l-4 border-(--academy-gold)/40 pl-8 py-2">
-                  {course.short_description || "Initializing tactical sequence..."}
+                  {(content?.overview?.trim() || (typeof fullContent === "string" ? fullContent.trim() : "")) || "No course overview has been added yet."}
                 </p>
               </div>
 
@@ -110,7 +110,7 @@ return (
                {/* محتوى الـ Curriculum كما هو مع التأكد من عدم وجود margins خارجية ضخمة */}
                <div className="flex items-center justify-between border-b border-(--academy-navy)/10 pb-6">
                   <h3 className="text-3xl md:text-5xl font-black uppercase italic tracking-tighter text-(--academy-navy)">
-                    Operational <span className="text-(--academy-gold)">Syllabus</span>
+                    Course <span className="text-(--academy-gold)">Curriculum</span>
                   </h3>
                </div>
                <div className="divide-y divide-(--academy-navy)/5">
@@ -142,15 +142,14 @@ return (
               
               <div className="text-center md:text-left space-y-4">
                 <h4 className="text-4xl md:text-6xl lg:text-7xl font-black uppercase italic tracking-tighter text-(--academy-navy) leading-[0.9]">
-                  {course.instructor_name}
+                  {course.instructor_name || "No instructor assigned"}
                 </h4>
-                <div className="flex items-center justify-center md:justify-start gap-3 text-(--academy-gold)">
-                  <Target size={16} />
-                  <span className="text-[10px] uppercase tracking-[0.3em] font-black">Lead Field Instructor</span>
-                </div>
-                <p className="text-(--academy-navy)/70 text-base md:text-lg max-w-xl italic font-medium border-l-4 border-(--academy-gold)/20 pl-6">
-                  Senior tactical expert with decades of experience in high-stakes security operations.
-                </p>
+                {course.instructor_name && (
+                  <div className="flex items-center justify-center md:justify-start gap-3 text-(--academy-gold)">
+                    <Target size={16} />
+                    <span className="text-[10px] uppercase tracking-[0.3em] font-black">Instructor</span>
+                  </div>
+                )}
               </div>
             </div>
           )}

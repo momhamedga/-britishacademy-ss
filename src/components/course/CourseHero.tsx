@@ -1,4 +1,4 @@
-import { Play, Calendar, BookOpen, CheckCircle2, ChevronRight, Share2, Heart } from "lucide-react";
+import { Calendar, CheckCircle2, ChevronRight } from "lucide-react";
 import Image from "next/image";
 import { Course } from "@/types";
 import Link from "next/link";
@@ -7,12 +7,27 @@ interface CourseHeroProps {
   course: Course;
 }
 
+function hasDurationUnit(value: string | null | undefined): boolean {
+  if (!value) return false;
+  return /[a-zA-Z]/.test(value.trim());
+}
+
+function isClippedCctvAsset(imageUrl: string | null | undefined): boolean {
+  if (!imageUrl) return false;
+  return /cctv/i.test(imageUrl);
+}
+
 export default function CourseHero({ course }: CourseHeroProps) {
+  const showDuration = hasDurationUnit(course.duration);
+  const useBrandedPanel = !course.image_url || isClippedCctvAsset(course.image_url);
+  const statItems = [
+    ...(showDuration ? [{ label: "Duration", val: course.duration, icon: Calendar }] : []),
+    ...(course.level ? [{ label: "Level", val: course.level, icon: CheckCircle2 }] : []),
+  ];
 
   return (
-    <section className="relative  min-h-screen w-full bg-navy overflow-hidden">
-      
-      {/* 🌌 Ultra-Modern Background Layer */}
+    <section className="relative min-h-screen w-full bg-navy overflow-hidden">
+      {/* Background Layer */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-[-20%] right-[-10%] w-[80vw] h-[80vw] bg-gold/7 blur-[160px] rounded-full animate-pulse" />
         <div className="absolute bottom-[-10%] left-[-10%] w-[70vw] h-[70vw] bg-gold/4 blur-[140px] rounded-full" />
@@ -20,124 +35,107 @@ export default function CourseHero({ course }: CourseHeroProps) {
       </div>
 
       <div className="relative z-10 max-w-450 mx-auto px-6 md:px-12 lg:px-20 py-20">
-        
-      {/* 🧭 Advanced Tactical Breadcrumbs */}
-<nav className="hidden mt-15 md:flex items-center gap-4 text-[11px] font-black text-white/20 mb-16 uppercase tracking-[0.4em] select-none">
-  
-
-
-
-  {/* Catalog */}
-          <Link href={"/courses"}>
+        {/* Breadcrumbs */}
+        <nav className="hidden mt-15 md:flex items-center gap-4 text-[11px] font-black text-white/20 mb-16 uppercase tracking-[0.4em] select-none">
+          <Link href="/courses">
             <div className="group cursor-pointer flex items-center gap-4">
-    <span className="hover:text-gold/80 transition-all duration-300">Catalog</span>
-    <ChevronRight size={10} className="text-white/10" />
-  </div>
+              <span className="hover:text-gold/80 transition-all duration-300">Catalogue</span>
+              <ChevronRight size={10} className="text-white/10" />
+            </div>
           </Link>
-
-  {/* Active Page: Fire Marshal Training */}
-  <div className="relative group">
-    <span className="text-gold italic font-black tracking-[0.3em]">
-      {course.title}
-    </span>
-    {/* الخط الرفيع اللي في الصورة */}
-    <div className="absolute -bottom-2 left-0 w-full h-px bg-gold/40 scale-x-100 origin-left transition-transform duration-500" />
-    
-    {/* لمسة إضافية: توهج خفيف تحت الكلمة النشطة */}
-    <div className="absolute -bottom-2 left-0 w-full h-1 bg-gold/10 blur-sm opacity-0 group-hover:opacity-100 transition-opacity" />
-  </div>
-</nav>
+          <div className="relative group">
+            <span className="text-gold italic font-black tracking-[0.3em]">
+              {course.title}
+            </span>
+            <div className="absolute -bottom-2 left-0 w-full h-px bg-gold/40 scale-x-100 origin-left transition-transform duration-500" />
+          </div>
+        </nav>
 
         <div className="grid lg:grid-cols-12 gap-16 items-start">
-          
-          {/* 📝 Left Side: Tactical Information */}
+          {/* Left Side */}
           <div className="lg:col-span-7 mt-5 space-y-10">
-            
             <div className="space-y-8">
               <div className="flex flex-wrap gap-3">
-                <span className="px-5 py-2 rounded-full bg-gold text-navy text-[9px] font-black uppercase tracking-widest shadow-[0_0_30px_rgba(212,175,55,0.3)]">
-                  {course.level || "Elite Operation"}
-                </span>
-                <span className="px-5 py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-md text-white/60 text-[9px] font-black uppercase tracking-widest">
-                  {course.category || "Security"}
-                </span>
+                {course.level && (
+                  <span className="px-5 py-2 rounded-full bg-gold text-navy text-[9px] font-black uppercase tracking-widest shadow-[0_0_30px_rgba(212,175,55,0.3)]">
+                    {course.level}
+                  </span>
+                )}
+                {course.category && (
+                  <span className="px-5 py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-md text-white/60 text-[9px] font-black uppercase tracking-widest">
+                    {course.category}
+                  </span>
+                )}
               </div>
 
               <h1 className="text-6xl md:text-8xl lg:text-9xl font-black text-white leading-[0.85] tracking-tighter uppercase italic drop-shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
-                {course.title.split(' ').map((word, i) => (
-                  <span key={i} className={i % 2 !== 0 ? "text-gold font-outline-2" : ""}>{word} </span>
+                {course.title.split(" ").map((word, i) => (
+                  <span key={i} className={i % 2 !== 0 ? "text-gold font-outline-2" : ""}>
+                    {word}{" "}
+                  </span>
                 ))}
               </h1>
 
-              <p className="text-white/50 text-xl md:text-3xl leading-snug max-w-3xl font-medium italic border-l-4 border-gold/40 pl-8 py-2">
-                {course.short_description || "Deploying next-gen tactical protocols for professional safety specialists."}
-              </p>
+              {course.short_description && (
+                <p className="text-white/50 text-xl md:text-3xl leading-snug max-w-3xl font-medium italic border-l-4 border-gold/40 pl-8 py-2">
+                  {course.short_description}
+                </p>
+              )}
             </div>
 
-            {/* 📊 Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-8 bg-white/2 border border-white/5 rounded-[2.5rem] backdrop-blur-3xl">
-              {[
-                { label: "Duration", val: course.duration, icon: Calendar },
-                { label: "Level", val: course.level || "Professional", icon: CheckCircle2 },
-                { label: "Content", val: "Pro Units", icon: BookOpen },
-              ].map((stat, idx) => (
-                <div key={idx} className="space-y-2">
-                  <div className="flex items-center gap-2 text-gold/40">
-                    <stat.icon size={14} />
-                    <span className="text-[8px] font-black uppercase tracking-[0.2em]">{stat.label}</span>
+            {statItems.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-8 bg-white/2 border border-white/5 rounded-[2.5rem] backdrop-blur-3xl">
+                {statItems.map((stat, idx) => (
+                  <div key={idx} className="space-y-2">
+                    <div className="flex items-center gap-2 text-gold/40">
+                      <stat.icon size={14} />
+                      <span className="text-[8px] font-black uppercase tracking-[0.2em]">{stat.label}</span>
+                    </div>
+                    <div className="text-white font-black text-sm uppercase tracking-tight italic">{stat.val}</div>
                   </div>
-                  <div className="text-white font-black text-sm uppercase tracking-tight italic">{stat.val}</div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* 🎬 Right Side: Cinematic Glass Player */}
+          {/* Right Side */}
           <div className="lg:col-span-5 relative">
             <div className="sticky top-32">
               <div className="group relative aspect-4/5 rounded-[3rem] overflow-hidden border border-white/10 p-3 bg-white/5 backdrop-blur-3xl shadow-2xl">
-                <div className="relative h-full w-full rounded-[2.5rem] overflow-hidden">
-                  <Image 
-                    src={course.image_url || "/placeholder.jpg"} 
-                    alt="Tactical Training" 
-                    fill 
-                    className="object-cover transition-transform duration-[2s] group-hover:scale-110"
-                  />
-                  <div className="absolute inset-0 bg-linear-to-t from-navy via-transparent to-transparent opacity-60" />
-                  
-                  {/* Floating Action Buttons */}
-                  <div className="absolute top-6 right-6 flex flex-col gap-3">
-                    <button className="p-4 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 text-white hover:bg-gold hover:text-navy transition-all active:scale-90">
-                      <Heart size={20} />
-                    </button>
-                    <button className="p-4 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 text-white hover:bg-gold hover:text-navy transition-all active:scale-90">
-                      <Share2 size={20} />
-                    </button>
-                  </div>
-
-                  {/* Play Trigger */}
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-6">
-                    <button className="group/btn relative w-28 h-28 flex items-center justify-center">
-                      <div className="absolute inset-0 bg-gold rounded-full animate-ping opacity-20" />
-                      <div className="absolute inset-0 bg-gold/20 rounded-full scale-150 blur-2xl" />
-                      <div className="relative w-full h-full bg-gold rounded-full flex items-center justify-center text-navy shadow-[0_0_50px_rgba(212,175,55,0.5)] group-hover/btn:scale-110 transition-all duration-500">
-                        <Play size={32} fill="currentColor" className="ml-2" />
-                      </div>
-                    </button>
-                    <span className="text-white font-black text-[10px] uppercase tracking-[0.4em] drop-shadow-lg">Watch Preview</span>
-                  </div>
+                <div className="relative h-full w-full rounded-[2.5rem] overflow-hidden bg-navy">
+                  {useBrandedPanel ? (
+                    <div className="h-full w-full flex flex-col items-center justify-center p-10 text-center bg-linear-to-br from-navy via-navy to-slate-900 border border-gold/20 rounded-[2.5rem]">
+                      <Image
+                        src="/logo.webp"
+                        alt="British Academy"
+                        width={72}
+                        height={72}
+                        className="mb-6 opacity-90"
+                      />
+                      <p className="text-gold text-xs font-black uppercase tracking-[0.3em] mb-3">
+                        {course.category || "British Academy"}
+                      </p>
+                      <h2 className="text-white text-2xl md:text-3xl font-black uppercase tracking-tight leading-tight">
+                        {course.title}
+                      </h2>
+                    </div>
+                  ) : (
+                    <>
+                      <Image
+                        src={course.image_url!}
+                        alt={course.title}
+                        fill
+                        className="object-cover transition-transform duration-[2s] group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-linear-to-t from-navy via-transparent to-transparent opacity-60" />
+                    </>
+                  )}
                 </div>
               </div>
-
-         
             </div>
           </div>
-
         </div>
       </div>
-
-
-
     </section>
   );
 }

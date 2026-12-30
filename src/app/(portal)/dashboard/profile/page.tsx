@@ -8,12 +8,20 @@ export default async function ProfilePage() {
 
   const students = await sql`SELECT id, student_id, name, email, rank, created_at FROM students WHERE id = ${userId}::uuid LIMIT 1`;
   const user = students[0];
+  if (!user) return null;
 
-  // إحصائيات وهمية أو يمكن جلبها من الـ DB (عدد الشهادات مثلاً)
+  const [coursesCountRes, certificateRows] = await Promise.all([
+    sql`SELECT COUNT(*)::int AS total FROM public.student_courses WHERE student_id = ${user.id}::uuid`,
+    sql`SELECT COUNT(*)::int AS total FROM public.certificates WHERE student_id = ${user.id}::uuid AND revoked_at IS NULL`.catch(() => [{ total: 0 }]),
+  ]);
+
+  const enrolledCount = Number(coursesCountRes[0]?.total ?? 0);
+  const certificateCount = Number(certificateRows[0]?.total ?? 0);
+
   const stats = [
-    { label: "Active Vectors", value: "04", icon: <Zap size={14} /> },
-    { label: "Credentials", value: "02", icon: <Award size={14} /> },
-    { label: "Rank", value: "Elite", icon: <Target size={14} /> },
+    { label: "Enrolled courses", value: String(enrolledCount), icon: <Zap size={14} /> },
+    { label: "Certificates", value: String(certificateCount), icon: <Award size={14} /> },
+    ...(user.rank ? [{ label: "Rank", value: String(user.rank), icon: <Target size={14} /> }] : []),
   ];
 
   return (
@@ -59,8 +67,8 @@ export default async function ProfilePage() {
                 <Fingerprint size={24} strokeWidth={1.5} />
               </div>
               <div>
-                <p className="text-[8px] text-slate-500 uppercase font-black tracking-[0.2em]">Identity Vector</p>
-                <p className="text-white font-mono font-bold tracking-wider">{user?.student_id || 'ID_NOT_SYNCED'}</p>
+                <p className="text-[8px] text-slate-500 uppercase font-black tracking-[0.2em]">Student ID</p>
+                <p className="text-white font-mono font-bold tracking-wider">{user?.student_id || "Not recorded"}</p>
               </div>
             </div>
 
@@ -70,7 +78,7 @@ export default async function ProfilePage() {
                 <Mail size={24} strokeWidth={1.5} />
               </div>
               <div>
-                <p className="text-[8px] text-slate-500 uppercase font-black tracking-[0.2em]">Contact Node</p>
+                <p className="text-[8px] text-slate-500 uppercase font-black tracking-[0.2em]">Email</p>
                 <p className="text-white/80 font-bold text-sm truncate max-w-37.5">{user?.email}</p>
               </div>
             </div>

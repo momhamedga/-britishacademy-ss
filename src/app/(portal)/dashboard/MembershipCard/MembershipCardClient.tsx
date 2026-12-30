@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { Shield, Calendar, QrCode, Fingerprint, Download, Eye, Clock } from "lucide-react";
+import { Shield, Calendar, QrCode, Fingerprint, Download, Eye } from "lucide-react";
 
 export interface MembershipProfile {
   student_id: string;
@@ -29,7 +29,7 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
       {/* Section Title */}
       <div className="flex items-center gap-2 justify-center mb-4">
         <Shield size={13} className="text-gold/80" />
-        <h2 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Tactical Membership Badge</h2>
+        <h2 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Membership card</h2>
       </div>
 
       {/* 💳 Membership Card Layout */}
@@ -43,8 +43,7 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
         {/* --- Top Section --- */}
         <div className="flex justify-between items-start relative z-10">
           <div className="space-y-1">
-            <h4 className="text-[8px] font-black uppercase tracking-[0.2em] text-slate-500">Identity Feed</h4>
-            <p className="text-xs font-black italic uppercase text-white tracking-tight">SIA Operational System</p>
+            <p className="text-xs font-black uppercase text-white tracking-tight">British Academy</p>
           </div>
           <div className="w-9 h-7 bg-linear-to-br from-gold/80 to-yellow-600 rounded-md p-1 border border-gold/30 shadow shrink-0">
             <div className="w-full h-px bg-navy/20" />
@@ -75,8 +74,8 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
         <div className="flex justify-between items-end relative z-10 pt-3 border-t border-white/3 mt-4">
           <div className="grid grid-cols-2 gap-4 font-mono text-left">
             <div>
-              <span className="block text-[6px] font-black text-slate-500 uppercase tracking-widest mb-0.5">Vector ID</span>
-              <span className="text-[9px] font-bold text-slate-300 tracking-wide">{profile.student_id || "UNKNOWN"}</span>
+              <span className="block text-[6px] font-black text-slate-500 uppercase tracking-widest mb-0.5">Student ID</span>
+              <span className="text-[9px] font-bold text-slate-300 tracking-wide">{profile.student_id || "Not recorded"}</span>
             </div>
             <div>
               <span className="block text-[6px] font-black text-slate-500 uppercase tracking-widest mb-0.5">Issue Date</span>
@@ -128,14 +127,9 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
           </a>
         </div>
       ) : (
-        /* 🛰️ الـ Placeholder الذكي لو الداتا لسه مرفعناش ليها ملف في الآدمن هب */
-        <div className="mt-3 w-full p-4 bg-white/1.5 border border-dashed border-white/10 rounded-xl text-center space-y-1">
-          <div className="flex items-center gap-2 justify-center text-gold/60">
-            <Clock size={12} className="animate-spin" style={{ animationDuration: '4s' }} />
-            <span className="text-[9px] font-black uppercase tracking-widest font-mono">Awaiting Card Generation</span>
-          </div>
-          <p className="text-slate-500 text-[8px] font-medium uppercase tracking-wide">
-            Your verification card layout is being reviewed by the operations command.
+        <div className="mt-3 w-full p-4 bg-white/1.5 border border-dashed border-white/10 rounded-xl text-center">
+          <p className="text-slate-400 text-xs">
+            No membership card issued yet.
           </p>
         </div>
       )}

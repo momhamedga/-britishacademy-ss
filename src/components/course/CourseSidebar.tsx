@@ -1,21 +1,18 @@
 "use client";
 import { motion } from "framer-motion";
 import {
-  Users, BookOpen, Video, FileText,
-  History, Zap, Lock, Play, Award
+  Users, BookOpen, Zap, Lock, Play, Award
 } from "lucide-react";
 import EnrollButton from "../portal/EnrollButton";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { checkStudentVectorProgress } from "@/actions/academy-actions";
 import type { Course } from "@/types";
+import { formatPrice } from "@/lib/format-price";
 
 interface CourseStats {
   enrolledCount: number;
   modulesCount: number;
-  liveClasses: number;
-  hasResources: boolean;
-  hasClassRecord: boolean;
 }
 
 export default function CourseSidebar({ course, stats, userId }: { course: Course; stats: CourseStats; userId?: string | null }) {
@@ -48,18 +45,15 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
   }, [course?.id, userId]);
   
   const courseFeatures = [
-    { label: "Operators Enrolled", value: stats.enrolledCount, icon: Users },
-    { label: "Mission Modules", value: stats.modulesCount, icon: BookOpen },
-    { label: "Live Briefings", value: stats.liveClasses, icon: Video },
-    { label: "Intel Resources", value: stats.hasResources ? "Available" : "N/A", icon: FileText },
-    { label: "Mission Records", value: stats.hasClassRecord ? "Archived" : "N/A", icon: History },
+    ...(stats.enrolledCount > 0 ? [{ label: "Students enrolled", value: stats.enrolledCount, icon: Users }] : []),
+    ...(stats.modulesCount > 0 ? [{ label: "Modules", value: stats.modulesCount, icon: BookOpen }] : []),
   ];
 
   const renderActionHub = () => {
     if (loading) {
       return (
         <div className="w-full py-5 bg-white/5 rounded-2xl animate-pulse text-center text-[10px] uppercase font-mono text-gold/40 tracking-widest">
-          Verifying Clearance...
+          Checking enrolment…
         </div>
       );
     }
@@ -83,7 +77,7 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
             </div>
           </div>
           <Link href={`/courses/${course.slug}?mode=study`} className="w-full bg-emerald-600 hover:bg-emerald-500 py-5 rounded-2xl text-white font-black uppercase text-center text-xs tracking-widest transition-all flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(16,185,129,0.2)]">
-            <Play size={14} fill="currentColor" /> Resume Protocol 
+            <Play size={14} fill="currentColor" /> Continue course
           </Link>
         </div>
       );
@@ -105,7 +99,7 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
           href={`/courses/${course.slug}?mode=study`} 
           className="w-full bg-emerald-600 hover:bg-emerald-500 py-4 rounded-2xl text-white font-black uppercase text-center text-[11px] tracking-widest transition-all flex items-center justify-center gap-2 shadow-[0_10px_20px_rgba(16,185,129,0.15)]"
         >
-          <Play size={12} fill="currentColor" /> Review Course Intel
+          <Play size={12} fill="currentColor" /> Review course
         </Link>
       </div>
     );
@@ -126,7 +120,7 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
                 <div className="w-1.5 h-1.5 rounded-full bg-gold animate-ping" />
                 <p className="text-[9px] text-gold font-black uppercase tracking-[0.2em] italic">Access Fee</p>
               </div>
-              <h3 className="text-5xl font-black text-white italic tracking-tighter">£{course.price}</h3>
+              <h3 className="text-5xl font-black text-white italic tracking-tighter">{formatPrice(course.price)}</h3>
             </div>
             <div className="bg-navy border border-white/10 p-2 rounded-xl">
                <Lock size={16} className="text-gold/40" />
@@ -135,10 +129,10 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
 
           <div className="space-y-4 mb-10 relative z-10">
             <p className="text-[10px] text-white/30 font-black uppercase tracking-[0.3em] mb-6 flex items-center gap-2">
-              <Zap size={10} className="text-gold fill-gold" /> System Specifications
+              <Zap size={10} className="text-gold fill-gold" /> Course details
             </p>
             
-            {courseFeatures.map((feature, index) => (
+            {courseFeatures.length > 0 ? courseFeatures.map((feature, index) => (
               <div key={index} className="flex items-center justify-between p-3 rounded-2xl border border-transparent hover:border-white/5 hover:bg-white/2 transition-all group/item">
                 <div className="flex items-center gap-3">
                   <div className="p-2 rounded-lg bg-navy border border-white/5 group-hover/item:border-gold/30 transition-colors">
@@ -152,7 +146,9 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
                   {feature.value}
                 </span>
               </div>
-            ))}
+            )) : (
+              <p className="text-xs text-slate-400">No data yet</p>
+            )}
           </div>
 
           <div className="relative z-10 space-y-4">
@@ -182,13 +178,12 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-gold opacity-75"></span>
                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-gold"></span>
                  </div>
-                 <p className="text-[7px] font-black text-white/30 uppercase tracking-[0.4em] leading-none">Full Intel</p>
+                 <p className="text-[7px] font-black text-white/30 uppercase tracking-[0.4em] leading-none">Course fee</p>
               </div>
               
               <div className="flex items-start gap-0.5">
-                <span className="text-[10px] font-black text-gold mt-1">£</span>
                 <p className="text-3xl font-[900] text-white italic leading-none tracking-tighter">
-                  {course.price}
+                  {formatPrice(course.price)}
                 </p>
               </div>
             </div>
@@ -200,19 +195,7 @@ export default function CourseSidebar({ course, stats, userId }: { course: Cours
         </motion.div>
       </div>
 
-      {/* --- Status Bar --- */}
-      <div className="lg:hidden fixed bottom-[125px] left-0 right-0 flex justify-center pointer-events-none px-10">
-         <motion.div 
-           initial={{ opacity: 0 }}
-           animate={{ opacity: 0.6 }}
-           className="flex items-center gap-2 bg-navy/60 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10"
-         >
-           <Zap size={10} className="text-gold" />
-           <span className="text-[8px] text-slate-300 uppercase font-black tracking-widest italic">
-             Fully SIA Accredited System
-           </span>
-         </motion.div>
-      </div>
+      {/* --- Mobile Hub End --- */}
     </>
   );
 }
