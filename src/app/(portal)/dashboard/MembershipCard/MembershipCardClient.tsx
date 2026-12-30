@@ -59,7 +59,7 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
           </div>
           <div className="space-y-0.5 overflow-hidden text-left">
             <span className="inline-block text-[7px] font-black bg-linear-to-r from-gold to-yellow-600 text-navy px-2 py-0.5 rounded uppercase tracking-wider italic mb-0.5 shadow-sm">
-              {profile.rank || "AGENT"}
+              {profile.rank || "Student"}
             </span>
             <h3 className="text-base font-black uppercase text-white tracking-tight truncate max-w-45">
               {profile.name}
@@ -111,7 +111,7 @@ export default function MembershipCardClient({ profile }: { profile: MembershipP
             className="w-full py-3 bg-white/2 border border-white/10 hover:border-white/30 rounded-xl font-black text-[10px] uppercase tracking-widest text-white flex items-center justify-center gap-2 shadow-md transition-all active:scale-98"
           >
             <Eye size={12} />
-            <span>View Card Vector</span>
+            <span>View card</span>
           </a>
 
           {/* 📥 زر تحميل بطاقة العضوية فوراً */}
