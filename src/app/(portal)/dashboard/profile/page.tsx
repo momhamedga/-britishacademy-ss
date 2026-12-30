@@ -8,7 +8,13 @@ export default async function ProfilePage() {
 
   const students = await sql`SELECT id, student_id, name, email, rank, created_at FROM students WHERE id = ${userId}::uuid LIMIT 1`;
   const user = students[0];
-  if (!user) return null;
+  if (!user) {
+    return (
+      <div className="p-5 text-center bg-navy rounded-xl border border-white/5 font-mono text-[10px] text-slate-500 uppercase tracking-widest">
+        Account not found.
+      </div>
+    );
+  }
 
   const [coursesCountRes, certificateRows] = await Promise.all([
     sql`SELECT COUNT(*)::int AS total FROM public.student_courses WHERE student_id = ${user.id}::uuid`,
